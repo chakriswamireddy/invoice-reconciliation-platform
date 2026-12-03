@@ -21,8 +21,13 @@ const SOURCE_ALLOWED_HOSTS = (process.env.SOURCE_ALLOWED_HOSTS || '')
   .split(',').map((s) => s.trim()).filter(Boolean);
 const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(__dirname, '..', 'benchmarks', 'fixtures', 'uploads');
 const SOURCE_SIGNING_KEY = process.env.SOURCE_SIGNING_KEY || '';
+const STORE_UPLOADS_IN_POSTGRES = process.env.UPLOAD_STORAGE === 'postgres';
 const PUBLIC_SOURCE_BASE = (process.env.PUBLIC_SOURCE_BASE || process.env.RENDER_EXTERNAL_URL || 'http://fixtures:8099').replace(/\/+$/, '');
 const MAX_UPLOAD_BYTES = Number(process.env.MAX_UPLOAD_BYTES || 20 * 1024 * 1024);
+
+if (STORE_UPLOADS_IN_POSTGRES && !SOURCE_SIGNING_KEY) {
+  throw new Error('SOURCE_SIGNING_KEY is required for Postgres upload storage');
+}
 
 const USER_DEFINITIONS = [
   {
@@ -128,20 +133,25 @@ function signSource(filename) {
   return crypto.createHmac('sha256', SOURCE_SIGNING_KEY).update(filename).digest('hex');
 }
 
-function serveSignedSource(filename, signature, res, next) {
+async function serveSignedSource(filename, signature, res, next) {
   if (!SOURCE_SIGNING_KEY || !/^[0-9a-f-]{36}\.pdf$/.test(filename)
       || typeof signature !== 'string' || !/^[0-9a-f]{64}$/.test(signature)
       || !crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(signSource(filename)))) {
     return res.status(404).json({ error: 'source_not_available' });
   }
   res.set('Cache-Control', 'private, no-store');
+  if (STORE_UPLOADS_IN_POSTGRES) {
+    const { rows } = await pool.query('SELECT pdf FROM console_uploads WHERE filename = $1', [filename]);
+    if (rows.length) return res.type('application/pdf').send(rows[0].pdf);
+  }
   return res.sendFile(filename, { root: UPLOAD_DIR, cacheControl: false }, err => {
+    if (err?.status === 404) return res.status(404).json({ error: 'source_not_available' });
     if (err) next(err);
   });
 }
 
-app.get('/api/upload-sources/:filename', (req, res, next) =>
-  serveSignedSource(req.params.filename, req.query.signature, res, next));
+app.get('/api/upload-sources/:filename', asyncRoute((req, res, next) =>
+  serveSignedSource(req.params.filename, req.query.signature, res, next)));
 
 function cleanFields(input) {
   const out = {};
@@ -200,6 +210,7 @@ async function callSettlement(idempotencyKey) {
 
 app.get('/api/health', asyncRoute(async (_req, res) => {
   const { rows } = await pool.query('SELECT NOW() AS now');
+  if (STORE_UPLOADS_IN_POSTGRES) await pool.query('SELECT pdf FROM console_uploads LIMIT 0');
   res.json({ ok: true, now: rows[0].now, has_db: true, settlement_configured: Boolean(WEBHOOK_SECRET && N8N_REVIEW_WEBHOOK) });
 }));
 
@@ -245,11 +256,15 @@ app.post(
       throw new HttpError(415, 'uploaded file is not a valid PDF');
     }
 
-    await fs.promises.mkdir(UPLOAD_DIR, { recursive: true });
     const safeInvoiceId = invoiceId.replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 64) || 'invoice';
     const fileId = crypto.randomUUID();
     const filename = SOURCE_SIGNING_KEY ? `${fileId}.pdf` : `${Date.now()}-${fileId}-${safeInvoiceId}.pdf`;
-    await fs.promises.writeFile(path.join(UPLOAD_DIR, filename), file, { flag: 'wx' });
+    if (STORE_UPLOADS_IN_POSTGRES) {
+      await pool.query('INSERT INTO console_uploads (filename, pdf) VALUES ($1, $2)', [filename, file]);
+    } else {
+      await fs.promises.mkdir(UPLOAD_DIR, { recursive: true });
+      await fs.promises.writeFile(path.join(UPLOAD_DIR, filename), file, { flag: 'wx' });
+    }
     const fileUrl = SOURCE_SIGNING_KEY
       ? `${PUBLIC_SOURCE_BASE}/api/upload-sources/${filename}?signature=${signSource(filename)}`
       : `${PUBLIC_SOURCE_BASE}/uploads/${encodeURIComponent(filename)}`;
@@ -274,7 +289,11 @@ app.post(
     let ingestBody;
     try { ingestBody = raw ? JSON.parse(raw) : null; } catch { ingestBody = raw; }
     if (!upstream.ok) {
-      await fs.promises.rm(path.join(UPLOAD_DIR, filename), { force: true });
+      if (STORE_UPLOADS_IN_POSTGRES) {
+        await pool.query('DELETE FROM console_uploads WHERE filename = $1', [filename]);
+      } else {
+        await fs.promises.rm(path.join(UPLOAD_DIR, filename), { force: true });
+      }
       return res.status(upstream.status).json({
         error: 'ingest_rejected',
         ingest_status: upstream.status,
@@ -484,6 +503,6 @@ app.use((err, _req, res, _next) => {
 });
 
 app.listen(PORT, '0.0.0.0', () => {
-  console.log(`[api] listening on :${PORT} (db=${DATABASE_URL.replace(/:[^:@/]+@/, ':***@')})`);
+  console.log(`[api] listening on :${PORT}`);
   if (!TOKEN_ROLES.size) console.warn('[api] no console tokens configured; all authenticated routes will 401');
 });

@@ -72,13 +72,13 @@ SQL
 
   cat db/01_schema.sql
   # The first migration connects to finance_ops. Keep that connection open.
-  for migration in db/0[2-7]_*.sql; do
+  for migration in db/0[2-8]_*.sql; do
     sed '/^\\c finance_ops[[:space:]]*$/d' "$migration"
   done
 } | psql -X -v ON_ERROR_STOP=1 -d neondb -f -
 
 PGPASSWORD="$CONSOLE_DB_PASSWORD" psql -X -v ON_ERROR_STOP=1 -U console_api -d finance_ops \
-  -qc 'SELECT 1 FROM v_invoice_review_queue LIMIT 0;' >/dev/null
+  -qc 'SELECT 1 FROM v_invoice_review_queue LIMIT 0; SELECT pdf FROM console_uploads LIMIT 0;' >/dev/null
 PGPASSWORD="$FINANCE_DB_PASSWORD" psql -X -v ON_ERROR_STOP=1 -U n8n_finance_worker -d finance_ops \
   -qc 'SELECT 1 FROM purchase_orders LIMIT 0;' >/dev/null
 PGPASSWORD="$NEON_N8N_PASSWORD" psql -X -v ON_ERROR_STOP=1 -U invoice_n8n -d n8n \

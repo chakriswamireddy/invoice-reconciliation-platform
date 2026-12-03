@@ -1,5 +1,21 @@
 # Deploy the invoice reconciliation platform
 
+## Durable PDF storage on Render Free
+
+The API can store uploaded PDFs in the existing Neon finance database. On an
+existing database, apply the additive migration as the Neon owner:
+
+```bash
+CONSOLE_DB_USER=console_api psql -X -v ON_ERROR_STOP=1 -d finance_ops -f db/08_console_uploads.sql
+```
+
+Use your configured Neon owner connection with TLS. Set
+`UPLOAD_STORAGE=postgres` on the API, retain the existing `SOURCE_SIGNING_KEY`,
+and set `PUBLIC_SOURCE_BASE` to the public API origin. The API health check
+checks that the runtime role can read the PDF table. Existing files remain
+readable when the original upload directory is still mounted. Copy any PDFs
+you need to retain before retiring that filesystem.
+
 ## Render Free with a separate Docker host
 
 Use this path when you have an always-on Docker host and want to avoid paid
