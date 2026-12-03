@@ -314,7 +314,7 @@ export default function App() {
         </div>
         <nav className="workspace-nav" aria-label="Workspace">
           {role !== 'uploader' && (
-            <button aria-current={view === 'review' ? 'page' : undefined} onClick={() => setView('review')}>
+            <button aria-current={view === 'review' ? 'page' : undefined} onClick={() => { setView('review'); setDetailOpen(false); }}>
               Review queue
             </button>
           )}
@@ -333,81 +333,93 @@ export default function App() {
       {view === 'upload' ? (
         <UploadInvoice token={token} />
       ) : (
-        <main ref={workspaceRef} className={`review-workspace ${detailOpen ? 'is-detail-open' : ''}`}>
-          <div className="review-heading">
-            <div>
-              <h1>Review queue</h1>
-              <p>Compare invoices with purchase orders and resolve exceptions.</p>
-            </div>
-            <button className="ghost" onClick={() => loadQueue()} disabled={queueStatus === 'loading' || busy}>Refresh</button>
-          </div>
-          <div className="review-layout">
-            <aside className="review-queue" aria-label="Invoice queue">
-              <div className="queue-header">
-                <label htmlFor="invoice-filter">Status</label>
-                <select id="invoice-filter" value={filter} disabled={busy} onChange={event => {
-                  setFilter(event.target.value);
-                  setNotice('');
-                }}>
-                  {FILTERS.map(state => (
-                    <option key={state} value={state}>{STATE_LABEL[state] || state[0].toUpperCase() + state.slice(1)}</option>
-                  ))}
-                </select>
+        <main ref={workspaceRef} className="review-workspace">
+          {!detailOpen ? (
+            <div className="screen-frame">
+              <div className="review-heading">
+                <div>
+                  <h1>Review queue</h1>
+                  <p>Inspect invoices, compare purchase orders, and resolve exceptions.</p>
+                </div>
+                {role === 'admin' && (
+                  <button className="primary" onClick={() => setView('upload')}>Upload invoice</button>
+                )}
               </div>
-              <div className="queue-list" aria-busy={queueStatus === 'loading'}>
-                {queueStatus === 'loading' && <p className="review-state" role="status">Loading invoices…</p>}
-                {queueStatus === 'error' && (
-                  <div className="review-state" role="alert">
-                    <strong>Couldn’t load invoices</strong>
-                    <p>{queueError}</p>
-                    <button className="ghost" onClick={() => loadQueue()}>Try again</button>
+              <section className="review-queue" aria-label="Invoice queue">
+                <div className="queue-header">
+                  <div>
+                    <h2>Invoices</h2>
+                    {queueStatus === 'ready' && <span className="queue-total">{queue.length} invoice{queue.length === 1 ? '' : 's'}</span>}
                   </div>
-                )}
-                {queueStatus === 'ready' && (
-                  <>
-                    <p className="queue-total">{queue.length} invoice{queue.length === 1 ? '' : 's'}</p>
-                    {queue.length ? queue.map(item => (
-                      <button
-                        key={item.idempotency_key}
-                        className="review-item"
-                        aria-pressed={selectedKey === item.idempotency_key}
-                        disabled={busy || detailLoading}
-                        onClick={() => {
-                          setDetail(null);
-                          setSelectedKey(item.idempotency_key);
-                          setNotice('');
-                          setDetailOpen(true);
-                          workspaceRef.current.scrollTop = 0;
-                          loadInvoice(item.idempotency_key);
-                        }}
-                      >
-                        <span className="review-item-top">
-                          <strong>{item.invoice_id}</strong>
-                          <span className={stateClass(item.latest_state)}>{STATE_LABEL[item.latest_state] || item.latest_state}</span>
-                        </span>
-                        <span className="review-item-meta">
-                          <span>{item.vendor_id}</span>
-                          <strong>{item.total_amount == null ? '—' : `$${formatAmount(item.total_amount)}`}</strong>
-                        </span>
-                        <span className="small muted">{formatDate(item.updated_at)}</span>
-                      </button>
-                    )) : <p className="review-state">No invoices match this status.</p>}
-                  </>
-                )}
-              </div>
-            </aside>
-
-            <section className="review-detail" aria-label="Invoice details">
-              <button className="ghost queue-back" onClick={() => setDetailOpen(false)}>← Back to queue</button>
+                  <div className="queue-controls">
+                    <label className="queue-filter" htmlFor="invoice-filter">
+                      <span>Status</span>
+                      <select id="invoice-filter" value={filter} disabled={busy} onChange={event => setFilter(event.target.value)}>
+                        {FILTERS.map(state => (
+                          <option key={state} value={state}>{STATE_LABEL[state] || state[0].toUpperCase() + state.slice(1)}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <button className="ghost" onClick={() => loadQueue()} disabled={queueStatus === 'loading' || busy}>Refresh</button>
+                  </div>
+                </div>
+                <div aria-busy={queueStatus === 'loading'}>
+                  {queueStatus === 'loading' && <p className="review-state" role="status">Loading invoices…</p>}
+                  {queueStatus === 'error' && (
+                    <div className="review-state" role="alert">
+                      <strong>Couldn’t load invoices</strong>
+                      <p>{queueError}</p>
+                      <button className="ghost" onClick={() => loadQueue()}>Try again</button>
+                    </div>
+                  )}
+                  {queueStatus === 'ready' && (queue.length ? (
+                    <table className="invoice-table">
+                      <thead>
+                        <tr>
+                          <th scope="col">Invoice</th>
+                          <th scope="col" className="table-updated">Updated</th>
+                          <th scope="col">Status</th>
+                          <th scope="col" className="table-amount">Amount</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {queue.map(item => (
+                          <tr key={item.idempotency_key}>
+                            <th scope="row">
+                              <button className="review-item" onClick={() => {
+                                setDetail(null);
+                                setSelectedKey(item.idempotency_key);
+                                setNotice('');
+                                setDetailOpen(true);
+                                workspaceRef.current.scrollTop = 0;
+                                loadInvoice(item.idempotency_key);
+                              }}>
+                                <strong>{item.invoice_id}</strong>
+                                <span>{item.vendor_id}{item.po_number ? ` · ${item.po_number}` : ''}</span>
+                              </button>
+                            </th>
+                            <td className="table-updated">{formatDate(item.updated_at)}</td>
+                            <td><span className={stateClass(item.latest_state)}>{STATE_LABEL[item.latest_state] || item.latest_state}</span></td>
+                            <td className="table-amount">{item.total_amount == null ? '—' : `$${formatAmount(item.total_amount)}`}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  ) : (
+                    <div className="review-state">
+                      <strong>No invoices match this status.</strong>
+                      {filter !== 'all' && <button className="ghost" onClick={() => setFilter('all')}>View all invoices</button>}
+                    </div>
+                  ))}
+                </div>
+              </section>
+            </div>
+          ) : (
+            <section className="review-detail screen-frame" aria-label="Invoice details">
+              <button className="ghost queue-back" disabled={busy || detailLoading} onClick={() => setDetailOpen(false)}>← Back to queue</button>
               {error && <div className="banner error" role="alert">{error}</div>}
               {notice && <div className="banner notice" role="status">{notice}</div>}
               {detailLoading && !detail && <p className="review-state" role="status">Loading invoice…</p>}
-              {!detail && !detailLoading && !error && (
-                <div className="review-placeholder">
-                  <h2>Select an invoice</h2>
-                  <p>Open a record from the queue to see its source document, matching results, and audit history.</p>
-                </div>
-              )}
               {!detail && !detailLoading && error && selectedKey && (
                 <div className="review-state">
                   <button className="ghost" onClick={() => loadInvoice(selectedKey)}>Retry invoice</button>
@@ -429,7 +441,7 @@ export default function App() {
                 />
               )}
             </section>
-          </div>
+          )}
         </main>
       )}
     </div>
@@ -443,6 +455,11 @@ function UploadInvoice({ token }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState(null);
+  const uploadStatus = result?.ingest?.status || result?.status;
+  const resultTitle = {
+    ignored: 'Invoice already received',
+    processing: 'Invoice already processing',
+  }[uploadStatus] || 'Invoice queued';
 
   async function submit(event) {
     event.preventDefault();
@@ -485,63 +502,58 @@ function UploadInvoice({ token }) {
   }
 
   return (
-    <div className="upload-shell">
-      <section className="panel upload-panel">
-        <div className="panel-head">
+    <main className="review-workspace">
+      <div className="screen-frame intake-frame">
+        <div className="review-heading">
           <div>
-            <div className="eyebrow">Invoice intake</div>
-            <h2>Upload an invoice PDF</h2>
+            <h1>Upload invoice</h1>
+            <p>Send a PDF for reconciliation against its purchase order.</p>
           </div>
-          <span className="muted small">PDF only · max 20 MB</span>
         </div>
-        <p className="muted">
-          The file is stored with the fixtures service and the reconciliation pipeline is triggered
-          with its <code>file_url</code>. Use the vendor and invoice IDs printed on the document.
-        </p>
-        {error && <div className="banner error">{error}</div>}
-        <form className="upload-form" onSubmit={submit}>
-          <div className="field-grid">
-            <label className="field">
-              <span>Vendor ID</span>
-              <input value={vendorId} onChange={(e) => setVendorId(e.target.value)} placeholder="VEND-01" />
-            </label>
-            <label className="field">
-              <span>Invoice ID</span>
-              <input value={invoiceId} onChange={(e) => setInvoiceId(e.target.value)} placeholder="INV-9001" />
-            </label>
+        <section className="panel upload-panel">
+          <div className="upload-section-head">
+            <h2>Invoice details</h2>
+            <p>Enter the vendor and invoice IDs printed on the document.</p>
           </div>
-          <label className="field">
-            <span>Invoice PDF</span>
-            <input
-              type="file"
-              accept="application/pdf,.pdf"
-              onChange={(e) => setFile(e.target.files?.[0] || null)}
-            />
-          </label>
-          {file && <div className="hint">{file.name} · {(file.size / 1024).toFixed(1)} KB</div>}
-          <div className="form-actions">
-            <span className="hint">The pipeline extracts fields, matches the PO, and flags anything that needs review.</span>
-            <button className="primary" type="submit" disabled={busy}>{busy ? 'Uploading…' : 'Upload & queue invoice'}</button>
-          </div>
-        </form>
-        {result && (
-          <div className="upload-result">
-            <div className="panel-head">
-              <h3>Uploaded</h3>
-              <span className={stateClass(result.ingest?.status === 'ignored' ? 'received' : 'approved')}>
-                {result.ingest?.status || result.status || 'accepted'}
-              </span>
+          {error && <div className="banner error" role="alert">{error}</div>}
+          <form className="upload-form" onSubmit={submit}>
+            <div className="field-grid">
+              <label className="field">
+                <span>Vendor ID</span>
+                <input value={vendorId} onChange={(e) => setVendorId(e.target.value)} placeholder="VEND-01" />
+              </label>
+              <label className="field">
+                <span>Invoice ID</span>
+                <input value={invoiceId} onChange={(e) => setInvoiceId(e.target.value)} placeholder="INV-9001" />
+              </label>
             </div>
-            <dl className="kv">
-              <div><dt>Invoice</dt><dd>{result.invoice_id}</dd></div>
-              <div><dt>Vendor</dt><dd>{result.vendor_id}</dd></div>
-              <div><dt>Source file</dt><dd className="mono">{result.filename}</dd></div>
-              <div><dt>Idempotency key</dt><dd className="mono">{result.ingest?.idempotency_key || '—'}</dd></div>
-            </dl>
-          </div>
-        )}
-      </section>
-    </div>
+            <label className="field upload-document">
+              <span>Invoice PDF</span>
+              <small>PDF only · up to 20 MB</small>
+              <input
+                type="file"
+                accept="application/pdf,.pdf"
+                onChange={(e) => setFile(e.target.files?.[0] || null)}
+              />
+            </label>
+            <div className="form-actions">
+              <button className="primary" type="submit" disabled={busy}>{busy ? 'Uploading…' : 'Upload invoice'}</button>
+            </div>
+          </form>
+          {result && (
+            <div className="upload-result" role="status">
+              <div className="panel-head">
+                <h3>{resultTitle}</h3>
+              </div>
+              <dl className="kv">
+                <div><dt>Invoice</dt><dd>{result.invoice_id}</dd></div>
+                <div><dt>Vendor</dt><dd>{result.vendor_id}</dd></div>
+              </dl>
+            </div>
+          )}
+        </section>
+      </div>
+    </main>
   );
 }
 
