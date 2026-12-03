@@ -1,0 +1,32 @@
+{
+  "fixture": "benchmarks/fixtures/invoice_approve_224235_malformed.pdf",
+  "root_cause": "gen_pdf.py used relative `0 -20 rmoveto` after `show`, so each line drifted right and ran off-page. Only 4 lines were recoverable.",
+  "pdf_text_recovered": [
+    "Invoice ID: INV-DOC-APPROVE-224235",
+    "INVOICE",
+    "PO Number: PO-2026-1002",
+    "Vendor ID: VEN"
+  ],
+  "extracted": {
+    "invoice_id": "INV-DOC-APPROVE-224235",
+    "po_number": "PO-2026-1002",
+    "vendor_id": "VEN",
+    "total_amount": null,
+    "tax_rate": null,
+    "confidence_score": 0.5,
+    "line_items": []
+  },
+  "po_used_for_gate_check": {
+    "po_number": "PO-2026-1002",
+    "vendor_id": "VEND-02",
+    "currency": "USD",
+    "expected_amount": 14500,
+    "expected_tax_rate": 0.05,
+    "status": "OPEN"
+  },
+  "gate_result": {
+    "payout_allowed": false,
+    "payout_issues": ["MISSING_AMOUNT", "VENDOR_MISMATCH", "LOW_CONFIDENCE", "MISSING_TAX"]
+  },
+  "note": "Reproduce with scripts/test_payout_gate.js and workflows/05_extraction_bench.json. This exact PDF is kept permanently as the sad-path regression; do not regenerate it with the fixed layout."
+}

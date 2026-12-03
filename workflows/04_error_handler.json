@@ -1,0 +1,140 @@
+{
+  "id": "jcz99HAILLwE8xQT",
+  "name": "Global: Error Handler",
+  "active": true,
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "d4e5f6a7-0000-4000-8000-000000000401",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const payload = $json || {};\nconst exec = payload.execution || {};\nconst err = exec.error || {};\nconst workflow = payload.workflow || {};\n\nconst KEY_NAMES = ['idempotencykey', 'idempotency']; \nconst INVOICE_NAMES = ['invoiceid'];\n\nfunction findValue(obj, names, depth = 0, seen = new Set()) {\n  if (!obj || typeof obj !== 'object' || depth > 8 || seen.has(obj)) return null;\n  seen.add(obj);\n  for (const [key, value] of Object.entries(obj)) {\n    const normalised = key.toLowerCase().replace(/[^a-z0-9]/g, '');\n    if (names.includes(normalised) && value !== null && value !== undefined && String(value).trim() !== '') {\n      return String(value).trim();\n    }\n  }\n  for (const value of Object.values(obj)) {\n    if (value && typeof value === 'object') {\n      const found = findValue(value, names, depth + 1, seen);\n      if (found) return found;\n    }\n  }\n  return null;\n}\n\nconst searchRoots = [err.context, err, payload, exec];\nconst idempotency_key = findValue(searchRoots, KEY_NAMES) || (exec.id ? `ERR-${exec.id}` : 'ERR-UNKNOWN');\nconst invoice_id = findValue(searchRoots, INVOICE_NAMES) || 'UNKNOWN_ERROR';\n\nreturn [{ json: {\n  idempotency_key,\n  invoice_id,\n  state: 'failed',\n  actor: 'system',\n  details: {\n    workflow: workflow.name || null,\n    workflow_id: workflow.id || null,\n    error_message: err.message || null,\n    node: exec.lastNodeExecuted || err.node?.name || null,\n    execution_id: exec.id || null,\n    execution_mode: exec.mode || null,\n    error_context: err.context || null,\n  },\n} }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "d4e5f6a7-0000-4000-8000-000000000403",
+      "name": "Extract Error Context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "u1IMTore8jbFn9XG",
+          "cachedResultName": "Sub-Workflow: Audit Logger"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "idempotency_key": "={{ $json.idempotency_key }}",
+            "invoice_id": "={{ $json.invoice_id }}",
+            "state": "={{ $json.state }}",
+            "actor": "={{ $json.actor }}",
+            "details": "={{ $json.details }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "idempotency_key",
+              "displayName": "idempotency_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "invoice_id",
+              "displayName": "invoice_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "state",
+              "displayName": "state",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "actor",
+              "displayName": "actor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "details",
+              "displayName": "details",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "object"
+            }
+          ],
+          "attemptToConvertTypes": false
+        },
+        "mode": "once",
+        "options": {}
+      },
+      "id": "d4e5f6a7-0000-4000-8000-000000000402",
+      "name": "Audit: FAILED",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        480,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Extract Error Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Error Context": {
+      "main": [
+        [
+          {
+            "node": "Audit: FAILED",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

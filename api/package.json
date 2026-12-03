@@ -1,0 +1,14 @@
+{
+  "name": "recon-console-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Review console API for the invoice reconciliation pipeline",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "pg": "^8.13.1"
+  }
+}

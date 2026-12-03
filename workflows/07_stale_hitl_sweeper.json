@@ -1,0 +1,202 @@
+{
+  "id": "staleHitlSweep01",
+  "name": "Scheduled: Stale HITL Sweeper",
+  "active": true,
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "e5f6a7b8-0000-4000-8000-000000000701",
+      "name": "Manual Sweep Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, -160]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "id": "e5f6a7b8-0000-4000-8000-000000000702",
+      "name": "Every 15 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "resource": "database",
+        "operation": "executeQuery",
+        "query": "WITH stale AS (\n  SELECT i.idempotency_key, i.invoice_id, i.current_state, i.updated_at\n  FROM invoices i\n  WHERE i.current_state = 'flagged'\n    AND i.updated_at < NOW() - INTERVAL '24 hours'\n    AND NOT EXISTS (\n      SELECT 1 FROM invoice_audit_log a\n      WHERE a.idempotency_key = i.idempotency_key\n        AND a.state = 'failed'\n        AND a.created_at >= i.updated_at\n    )\n  ORDER BY i.updated_at ASC\n  LIMIT 100\n)\nSELECT * FROM stale;",
+        "options": {}
+      },
+      "id": "e5f6a7b8-0000-4000-8000-000000000703",
+      "name": "Find Stale HITL",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [240, 0],
+      "credentials": {
+        "postgres": {
+          "id": "finance-ops-db",
+          "name": "Finance Ops DB"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "e5f6a7b8-0000-4000-8000-000000000704",
+      "name": "Split In Batches",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [480, 0]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "u1IMTore8jbFn9XG",
+          "cachedResultName": "Sub-Workflow: Audit Logger"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "idempotency_key": "={{ $json.idempotency_key }}",
+            "invoice_id": "={{ $json.invoice_id }}",
+            "state": "failed",
+            "actor": "sweeper",
+            "details": "={{ { \"reason\": \"hitl_timeout\", \"flagged_at\": $json.updated_at, \"stale_after_hours\": 24 } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "idempotency_key",
+              "displayName": "idempotency_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "invoice_id",
+              "displayName": "invoice_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "state",
+              "displayName": "state",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "actor",
+              "displayName": "actor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "details",
+              "displayName": "details",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "object"
+            }
+          ],
+          "attemptToConvertTypes": false
+        },
+        "mode": "once",
+        "options": {}
+      },
+      "id": "e5f6a7b8-0000-4000-8000-000000000705",
+      "name": "Audit: STALE HITL",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [720, 0]
+    }
+  ],
+  "connections": {
+    "Manual Sweep Trigger": {
+      "main": [
+        [
+          {
+            "node": "Find Stale HITL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every 15 Minutes": {
+      "main": [
+        [
+          {
+            "node": "Find Stale HITL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Stale HITL": {
+      "main": [
+        [
+          {
+            "node": "Split In Batches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split In Batches": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Audit: STALE HITL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Audit: STALE HITL": {
+      "main": [
+        [
+          {
+            "node": "Split In Batches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "jcz99HAILLwE8xQT"
+  },
+  "pinData": {}
+}

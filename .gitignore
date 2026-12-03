@@ -1,0 +1,14 @@
+# Environment
+.env
+.env.local
+*.log
+
+# n8n local state
+.n8n/
+workflows/.backups/
+
+# Logical database backups
+backups/
+
+# Uploaded invoice sources
+benchmarks/fixtures/uploads/

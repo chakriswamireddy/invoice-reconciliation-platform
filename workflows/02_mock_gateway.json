@@ -1,0 +1,483 @@
+{
+  "id": "plit99VBW4FREqjb",
+  "name": "Mock Payment Gateway API",
+  "active": true,
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "mock-gateway/payments",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "b2c3d4e5-0000-4000-8000-000000000201",
+      "name": "Payments Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "mock-gateway-payments"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"po_number\": $json.query.po || null, \"already_paid\": false, \"paid_amount\": 0, \"gateway_status\": \"CLEAR\" } }}",
+        "options": {}
+      },
+      "id": "b2c3d4e5-0000-4000-8000-000000000202",
+      "name": "Respond Payments",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "mock-gateway/payouts",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "b2c3d4e5-0000-4000-8000-000000000203",
+      "name": "Payouts Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        260
+      ],
+      "webhookId": "mock-gateway-payouts"
+    },
+    {
+      "parameters": {
+        "resource": "database",
+        "operation": "executeQuery",
+        "query": "WITH ins AS (\n  INSERT INTO mock_payments (idempotency_key, invoice_id, amount, transaction_id, status)\n  VALUES ($1, $2, $3::numeric, 'txn_' || substring(md5($1), 1, 16), 'SETTLED')\n  ON CONFLICT (idempotency_key) DO NOTHING\n  RETURNING idempotency_key, invoice_id, amount, transaction_id, status, settled_at, true AS inserted\n),\nresult AS (\n  SELECT idempotency_key, invoice_id, amount, transaction_id, status, settled_at, inserted\n  FROM ins\n  UNION ALL\n  SELECT idempotency_key, invoice_id, amount, transaction_id, status, settled_at, false AS inserted\n  FROM mock_payments\n  WHERE idempotency_key = $1 AND NOT EXISTS (SELECT 1 FROM ins)\n  LIMIT 1\n),\nattempt AS (\n  INSERT INTO payout_attempts (idempotency_key, invoice_id, amount, status, transaction_id, issues)\n  SELECT r.idempotency_key, r.invoice_id, $3::numeric,\n         CASE WHEN r.inserted THEN 'SETTLED'\n              WHEN r.amount = $3::numeric THEN 'REPLAY'\n              ELSE 'CONFLICT' END,\n         r.transaction_id, '[]'::jsonb\n  FROM result r\n  RETURNING id\n)\nSELECT r.idempotency_key, r.invoice_id, r.amount, r.transaction_id, r.status,\n       r.settled_at, r.inserted, (r.amount = $3::numeric) AS amount_matches\nFROM result r;",
+        "options": {
+          "queryReplacement": "={{ [ $json.idempotency_key, $json.invoice_id, $json.amount ] }}"
+        }
+      },
+      "id": "b2c3d4e5-0000-4000-8000-000000000204",
+      "name": "Insert Payout",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        660,
+        260
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "finance-ops-db",
+          "name": "Finance Ops DB"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"transaction_id\": $json.transaction_id, \"status\": $json.status, \"settled_at\": $json.settled_at, \"amount\": $json.amount, \"idempotent_replay\": !$json.inserted } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "b2c3d4e5-0000-4000-8000-000000000205",
+      "name": "Respond Payout",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst body = ($json.body && typeof $json.body === 'object') ? $json.body : $json;\nconst errors = [];\nconst isPresent = (v) => v !== null && v !== undefined && String(v).trim() !== '';\nconst amount = Number(body.amount);\n\nif (!isPresent(body.idempotency_key)) errors.push('MISSING_IDEMPOTENCY_KEY');\nif (!isPresent(body.invoice_id)) errors.push('MISSING_INVOICE_ID');\nif (!isPresent(body.amount)) errors.push('MISSING_AMOUNT');\nelse if (!Number.isFinite(amount)) errors.push('INVALID_AMOUNT');\nelse if (amount <= 0) errors.push('NON_POSITIVE_AMOUNT');\n\nreturn [{ json: {\n  idempotency_key: isPresent(body.idempotency_key) ? String(body.idempotency_key) : null,\n  invoice_id: isPresent(body.invoice_id) ? String(body.invoice_id) : null,\n  amount: isPresent(body.amount) ? amount : null,\n  vendor_id: body.vendor_id ?? null,\n  po_number: body.po_number ?? null,\n  currency: body.currency ?? null,\n  validation_errors: errors,\n  valid: errors.length === 0,\n} }];\n",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "b2c3d4e5-0000-4000-8000-000000000206",
+      "name": "Validate Payout Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b2c3d4e5-0000-4000-8000-000000000207-c1",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b2c3d4e5-0000-4000-8000-000000000207",
+      "name": "IF Payout Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "database",
+        "operation": "executeQuery",
+        "query": "INSERT INTO payout_attempts (idempotency_key, invoice_id, amount, status, issues)\nVALUES (COALESCE(NULLIF($1, ''), 'MISSING_KEY'), $2, $3::numeric, 'REJECTED', $4::jsonb)\nRETURNING id;",
+        "options": {
+          "queryReplacement": "={{ [ $json.idempotency_key || '', $json.invoice_id, $json.amount, JSON.stringify($json.validation_errors || []) ] }}"
+        }
+      },
+      "id": "b2c3d4e5-0000-4000-8000-000000000216",
+      "name": "Record Rejected Payout",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        660,
+        400
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "finance-ops-db",
+          "name": "Finance Ops DB"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"status\": \"rejected\", \"error\": \"invalid_payout\", \"issues\": $('Validate Payout Request').first().json.validation_errors } }}",
+        "options": {
+          "responseCode": 422
+        }
+      },
+      "id": "b2c3d4e5-0000-4000-8000-000000000208",
+      "name": "Respond Invalid",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b2c3d4e5-0000-4000-8000-000000000209-c1",
+              "leftValue": "={{ $json.amount_matches }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b2c3d4e5-0000-4000-8000-000000000209",
+      "name": "IF Amount Matches?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"status\": \"rejected\", \"error\": \"payout_conflict\", \"reason\": \"existing payout for this idempotency_key has a different amount\", \"transaction_id\": $json.transaction_id } }}",
+        "options": {
+          "responseCode": 409
+        }
+      },
+      "id": "b2c3d4e5-0000-4000-8000-000000000210",
+      "name": "Respond Conflict",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "mock-gateway/payout-status",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+        "id": "b2c3d4e5-0000-4000-8000-000000000211",
+        "name": "Payout Status Webhook",
+        "type": "n8n-nodes-base.webhook",
+        "typeVersion": 2,
+        "position": [
+          0,
+          520
+        ],
+        "webhookId": "mock-gateway-payout-status"
+    },
+    {
+      "parameters": {
+        "resource": "database",
+        "operation": "executeQuery",
+        "query": "SELECT $1::text AS requested_key,\n       p.idempotency_key, p.invoice_id, p.amount, p.transaction_id, p.status, p.settled_at,\n       (p.idempotency_key IS NOT NULL) AS found\nFROM (SELECT 1) AS anchor\nLEFT JOIN mock_payments p ON p.idempotency_key = $1;",
+        "options": {
+          "queryReplacement": "={{ [ $json.query.idempotency_key || '' ] }}"
+        }
+      },
+      "id": "b2c3d4e5-0000-4000-8000-000000000212",
+      "name": "Lookup Payout Status",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        220,
+        520
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "finance-ops-db",
+          "name": "Finance Ops DB"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b2c3d4e5-0000-4000-8000-000000000213-c1",
+              "leftValue": "={{ $json.found === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b2c3d4e5-0000-4000-8000-000000000213",
+      "name": "IF Payout Found?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"found\": true, \"idempotency_key\": $json.idempotency_key, \"invoice_id\": $json.invoice_id, \"amount\": $json.amount, \"transaction_id\": $json.transaction_id, \"status\": $json.status, \"settled_at\": $json.settled_at } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "b2c3d4e5-0000-4000-8000-000000000214",
+      "name": "Respond Payout Status",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"found\": false, \"idempotency_key\": $json.requested_key, \"status\": \"NOT_FOUND\" } }}",
+        "options": {
+          "responseCode": 404
+        }
+      },
+      "id": "b2c3d4e5-0000-4000-8000-000000000215",
+      "name": "Respond Payout Status Missing",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        600
+      ]
+    }
+  ],
+  "connections": {
+    "Payments Webhook": {
+      "main": [
+        [
+          {
+            "node": "Respond Payments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Payouts Webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate Payout Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Payout": {
+      "main": [
+        [
+          {
+            "node": "IF Amount Matches?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Payout Request": {
+      "main": [
+        [
+          {
+            "node": "IF Payout Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+  "IF Payout Valid?": {
+    "main": [
+      [
+        {
+          "node": "Insert Payout",
+          "type": "main",
+          "index": 0
+        }
+      ],
+      [
+        {
+          "node": "Record Rejected Payout",
+          "type": "main",
+          "index": 0
+        }
+      ]
+    ]
+  },
+  "Record Rejected Payout": {
+    "main": [
+      [
+        {
+          "node": "Respond Invalid",
+          "type": "main",
+          "index": 0
+        }
+      ]
+    ]
+  },
+    "IF Amount Matches?": {
+      "main": [
+        [
+          {
+            "node": "Respond Payout",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Conflict",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Payout Status Webhook": {
+      "main": [
+        [
+          {
+            "node": "Lookup Payout Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lookup Payout Status": {
+      "main": [
+        [
+          {
+            "node": "IF Payout Found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Payout Found?": {
+      "main": [
+        [
+          {
+            "node": "Respond Payout Status",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Payout Status Missing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

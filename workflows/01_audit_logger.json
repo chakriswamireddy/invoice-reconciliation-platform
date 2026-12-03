@@ -1,0 +1,146 @@
+{
+  "id": "u1IMTore8jbFn9XG",
+  "name": "Sub-Workflow: Audit Logger",
+  "active": true,
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "idempotency_key",
+              "type": "string"
+            },
+            {
+              "name": "invoice_id",
+              "type": "string"
+            },
+            {
+              "name": "state",
+              "type": "string"
+            },
+            {
+              "name": "actor",
+              "type": "string"
+            },
+            {
+              "name": "details",
+              "type": "object"
+            }
+          ]
+        }
+      },
+      "id": "a1b2c3d4-0000-4000-8000-000000000101",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "database",
+        "operation": "executeQuery",
+        "query": "INSERT INTO invoice_audit_log (idempotency_key, invoice_id, state, actor, details)\nVALUES ($1, $2, $3, $4, $5::jsonb)\nRETURNING audit_id, created_at;",
+        "options": {
+          "queryReplacement": "={{ [ $json.idempotency_key, $json.invoice_id, $json.state, $json.actor, JSON.stringify($json.details || {}) ] }}"
+        }
+      },
+      "id": "a1b2c3d4-0000-4000-8000-000000000102",
+      "name": "Insert Audit Row",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        240,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "finance-ops-db",
+          "name": "Finance Ops DB"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "database",
+        "operation": "executeQuery",
+        "query": "UPDATE invoices\nSET current_state = $2, updated_at = NOW()\nWHERE idempotency_key = $1\nRETURNING idempotency_key, current_state, updated_at;",
+        "options": {
+          "queryReplacement": "={{ [ $('Execute Workflow Trigger').first().json.idempotency_key, $('Execute Workflow Trigger').first().json.state ] }}"
+        }
+      },
+      "id": "a1b2c3d4-0000-4000-8000-000000000103",
+      "name": "Update Snapshot State",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        480,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "finance-ops-db",
+          "name": "Finance Ops DB"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: $('Insert Audit Row').first().json }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "a1b2c3d4-0000-4000-8000-000000000104",
+      "name": "Return Audit Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Insert Audit Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Audit Row": {
+      "main": [
+        [
+          {
+            "node": "Update Snapshot State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Snapshot State": {
+      "main": [
+        [
+          {
+            "node": "Return Audit Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

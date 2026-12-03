@@ -1,0 +1,10 @@
+.git
+.env
+.env.*
+node_modules
+**/node_modules
+console/dist
+benchmarks/extraction_bench_*.json
+benchmarks/extraction_bench_*.csv
+tmp
+.DS_Store

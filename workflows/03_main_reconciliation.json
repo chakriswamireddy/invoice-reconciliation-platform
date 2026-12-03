@@ -1,0 +1,2647 @@
+{
+  "id": "bW1solRFuZ1tKE18",
+  "name": "Main: Invoice Reconciliation",
+  "active": true,
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "invoices/ingest",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000301",
+      "name": "Ingest Invoice",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        400
+      ],
+      "webhookId": "ingest-invoice-webhook",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ingest-webhook-secret",
+          "name": "Ingest Webhook Secret"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\n\nconst guarded = $('Guard Ingest Payload').first()?.json;\nconst body = (guarded && guarded.body && typeof guarded.body === 'object')\n  ? guarded.body\n  : (($json.body && typeof $json.body === 'object') ? $json.body : $json);\nconst vendorId = String(body.vendor_id || 'UNKNOWN_VENDOR').trim();\nconst invoiceId = String(body.invoice_id || '').trim();\n\nconst material = invoiceId ? `${vendorId}:${invoiceId}` : JSON.stringify(body);\nconst idempotency_key = crypto.createHash('sha256').update(material).digest('hex');\n\nreturn [{ json: {\n  idempotency_key,\n  vendor_id: vendorId,\n  raw_invoice_id: invoiceId || 'PENDING_OCR',\n  raw_text: body.raw_text || '',\n  file_url: body.file_url || null\n} }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000302",
+      "name": "Compute Idempotency Key",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "incr",
+        "key": "=invoice:lock:{{ $json.idempotency_key }}",
+        "expire": true,
+        "ttl": 300
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000303",
+      "name": "Acquire Cache Lock",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        440,
+        400
+      ],
+      "credentials": {
+        "redis": {
+          "id": "recon-redis",
+          "name": "Recon Redis"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c3d4e5f6-0000-4000-8000-000000000304-c1",
+              "leftValue": "={{ Number(Object.values($json)[0]) }}",
+              "rightValue": 1,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000304",
+      "name": "IF Cache Lock Acquired?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "database",
+        "operation": "executeQuery",
+        "query": "WITH existing AS (\n  SELECT 1 FROM invoices\n  WHERE $2 <> 'PENDING_OCR' AND invoice_id = $2\n  LIMIT 1\n),\nins AS (\n  INSERT INTO invoices (idempotency_key, invoice_id, vendor_id, current_state, extracted_payload)\n  SELECT $1, $2, $3, 'received', '{}'::jsonb\n  WHERE NOT EXISTS (SELECT 1 FROM existing)\n  ON CONFLICT (idempotency_key) DO NOTHING\n  RETURNING idempotency_key\n)\nSELECT EXISTS (SELECT 1 FROM ins) AS claimed, $1::text AS idempotency_key;",
+        "options": {
+          "queryReplacement": "={{ [ $('Compute Idempotency Key').first().json.idempotency_key, $('Compute Idempotency Key').first().json.raw_invoice_id, $('Compute Idempotency Key').first().json.vendor_id ] }}"
+        }
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000305",
+      "name": "Claim Idempotency Key",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        880,
+        560
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "finance-ops-db",
+          "name": "Finance Ops DB"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c3d4e5f6-0000-4000-8000-000000000306-c1",
+              "leftValue": "={{ $json.claimed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000306",
+      "name": "IF New Invoice?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "set",
+        "key": "=invoice:lock:{{ $('Claim Idempotency Key').first().json.idempotency_key }}",
+        "value": "1",
+        "keyType": "string",
+        "expire": true,
+        "ttl": 86400,
+        "options": {}
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000307",
+      "name": "Cache Lock",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        1320,
+        480
+      ],
+      "credentials": {
+        "redis": {
+          "id": "recon-redis",
+          "name": "Recon Redis"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "u1IMTore8jbFn9XG",
+          "cachedResultName": "Sub-Workflow: Audit Logger"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "idempotency_key": "={{ $('Claim Idempotency Key').first().json.idempotency_key }}",
+            "invoice_id": "={{ $('Compute Idempotency Key').first().json.raw_invoice_id }}",
+            "state": "received",
+            "actor": "system",
+            "details": "={{ { \"source\": \"webhook\" } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "idempotency_key",
+              "displayName": "idempotency_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "invoice_id",
+              "displayName": "invoice_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "state",
+              "displayName": "state",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "actor",
+              "displayName": "actor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "details",
+              "displayName": "details",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "object"
+            }
+          ],
+          "attemptToConvertTypes": false
+        },
+        "mode": "once",
+        "options": {}
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000308",
+      "name": "Audit: RECEIVED",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1540,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"status\": \"accepted\", \"idempotency_key\": $('Compute Idempotency Key').first().json.idempotency_key } }}",
+        "options": {
+          "responseCode": 202
+        }
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000309",
+      "name": "Respond Accepted",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1760,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ (() => { const state = $json.current_state || 'processing'; const reason = state === 'paid' ? 'already_paid' : (state === 'rejected' ? 'invoice_rejected_resubmit_with_new_invoice_id' : (state === 'processing' ? 'in_progress' : 'duplicate_invoice')); return { status: state === 'processing' ? 'processing' : 'ignored', reason, current_state: state, invoice_id: $json.invoice_id || null }; })() }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000310",
+      "name": "Respond Duplicate",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1540,
+        760
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Extract structured invoice fields from the text below.\nIf a required field is missing, unreadable, or ambiguous, return null for that field. Never invent a value and never substitute 0 for a missing amount.\nSet confidence_score between 0.0 and 1.0 based on clarity and completeness of invoice_id, po_number, vendor_id, total_amount, and tax_rate. Normalize tax_rate as a decimal (18% -> 0.18).\n\nInvoice Content:\n{{ $('Prepare Invoice Text').first().json.raw_text }}",
+        "hasOutputParser": true
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000311",
+      "name": "Extract Invoice Entities",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.5,
+      "position": [
+        2700,
+        480
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {
+          "temperature": 0
+        }
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000312",
+      "name": "Google Gemini Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1940,
+        700
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "google-gemini",
+          "name": "Google Gemini"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"invoice_id\":{\"type\":[\"string\",\"null\"]},\"po_number\":{\"type\":[\"string\",\"null\"]},\"vendor_id\":{\"type\":[\"string\",\"null\"]},\"total_amount\":{\"type\":[\"number\",\"null\"]},\"tax_rate\":{\"type\":[\"number\",\"null\"]},\"confidence_score\":{\"type\":\"number\",\"minimum\":0,\"maximum\":1},\"line_items\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"description\":{\"type\":\"string\"},\"quantity\":{\"type\":\"number\"},\"unit_price\":{\"type\":\"number\"},\"line_total\":{\"type\":\"number\"}},\"required\":[\"description\",\"quantity\",\"unit_price\",\"line_total\"]}}},\"required\":[\"invoice_id\",\"po_number\",\"vendor_id\",\"total_amount\",\"tax_rate\",\"confidence_score\",\"line_items\"]}",
+        "autoFix": true
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000313",
+      "name": "Structured Output Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        2100,
+        700
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst raw = ($json.output && typeof $json.output === 'object') ? $json.output : $json;\nconst meta = $('Compute Idempotency Key').first().json;\nconst ex = { ...raw };\n// Coerce model zeroes on low-confidence reads to null so they can never be read as a real $0 invoice.\nconst conf = Number(ex.confidence_score);\nif (!Number.isFinite(conf) || conf < 0.95) {\n  if (ex.total_amount === 0) ex.total_amount = null;\n  if (ex.tax_rate === 0) ex.tax_rate = null;\n}\nreturn [{ json: { extracted: ex, idempotency_key: meta.idempotency_key } }];\n",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000314",
+      "name": "Normalize Extraction",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "database",
+        "operation": "executeQuery",
+        "query": "UPDATE invoices SET\n  invoice_id = $1,\n  po_number = $2,\n  total_amount = $3,\n  tax_rate = $4,\n  confidence_score = $5,\n  extracted_payload = $6::jsonb,\n  source_url = $8,\n  vendor_id = COALESCE(NULLIF($9, ''), vendor_id),\n  updated_at = NOW()\nWHERE idempotency_key = $7\nRETURNING idempotency_key, invoice_id, po_number, total_amount, tax_rate, confidence_score, source_url, vendor_id;",
+        "options": {
+          "queryReplacement": "={{ [ $('Normalize Extraction').first().json.extracted.invoice_id, $('Normalize Extraction').first().json.extracted.po_number, $('Normalize Extraction').first().json.extracted.total_amount, $('Normalize Extraction').first().json.extracted.tax_rate, $('Normalize Extraction').first().json.extracted.confidence_score, JSON.stringify($('Normalize Extraction').first().json.extracted), $('Normalize Extraction').first().json.idempotency_key, $('Compute Idempotency Key').first().json.file_url, $('Normalize Extraction').first().json.extracted.vendor_id ] }}"
+        }
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000315",
+      "name": "Persist Invoice Snapshot",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        2420,
+        480
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "finance-ops-db",
+          "name": "Finance Ops DB"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "resource": "database",
+        "operation": "executeQuery",
+        "query": "SELECT po_number, vendor_id, expected_amount, expected_tax_rate, status\nFROM purchase_orders\nWHERE po_number = $1;",
+        "options": {
+          "queryReplacement": "={{ [ $json.po_number ] }}"
+        }
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000316",
+      "name": "Fetch PO",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        2640,
+        360
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "finance-ops-db",
+          "name": "Finance Ops DB"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=http://localhost:5678/webhook/mock-gateway/payments?po={{ $json.po_number }}",
+        "options": {}
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000317",
+      "name": "Check Payment Gateway",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2640,
+        620
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000318",
+      "name": "Wait for Lookups",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        2860,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst meta = $('Compute Idempotency Key').first().json;\nconst norm = $('Normalize Extraction').first().json;\nconst extracted = norm.extracted || {};\nconst po = $('Fetch PO').first().json || {};\nconst gateway = $('Check Payment Gateway').first().json || {};\n\nconst isPresent = (v) => v !== null && v !== undefined && String(v).trim() !== '';\nconst AMOUNT_TOLERANCE = 0.01;\nconst TAX_TOLERANCE = 0.001;\nconst CONFIDENCE_THRESHOLD = 0.95;\nconst AUTO_APPROVE_LIMIT = 10000.0;\n\nconst discrepancies = [];\n\nif (!po || !po.po_number) {\n  discrepancies.push(`PO_NOT_FOUND: ${extracted.po_number}`);\n} else {\n  if (po.status !== 'OPEN') discrepancies.push(`PO_CLOSED: status is ${po.status}`);\n  if (!isPresent(extracted.vendor_id)) discrepancies.push('MISSING_VENDOR');\n  else if (String(po.vendor_id).toUpperCase() !== String(extracted.vendor_id).trim().toUpperCase())\n    discrepancies.push(`VENDOR_MISMATCH: expected ${po.vendor_id}, got ${extracted.vendor_id}`);\n  if (!isPresent(extracted.total_amount)) discrepancies.push('MISSING_AMOUNT');\n  else if (Math.abs(Number(extracted.total_amount) - Number(po.expected_amount)) > AMOUNT_TOLERANCE)\n    discrepancies.push(`AMOUNT_MISMATCH: expected ${po.expected_amount}, got ${extracted.total_amount}`);\n  if (!isPresent(extracted.tax_rate)) discrepancies.push('MISSING_TAX');\n  else if (Math.abs(Number(extracted.tax_rate) - Number(po.expected_tax_rate)) > TAX_TOLERANCE)\n    discrepancies.push(`TAX_MISMATCH: expected ${po.expected_tax_rate}, got ${extracted.tax_rate}`);\n}\n\nif (gateway && gateway.already_paid === true) discrepancies.push(`GATEWAY_ALREADY_PAID: paid_amount=${gateway.paid_amount}`);\n\nconst missingRequired = !isPresent(extracted.total_amount) || !isPresent(extracted.vendor_id) ||\n  !isPresent(extracted.tax_rate) || !isPresent(extracted.po_number);\nconst lowConfidence = Number(extracted.confidence_score) < CONFIDENCE_THRESHOLD || missingRequired;\nconst highValue = isPresent(extracted.total_amount) && Number(extracted.total_amount) > AUTO_APPROVE_LIMIT;\nconst requiresHitl = discrepancies.length > 0 || lowConfidence || highValue;\n\nreturn [{ json: {\n  idempotency_key: meta.idempotency_key,\n  extracted,\n  po: (po && po.po_number) ? po : null,\n  discrepancies,\n  missingRequired,\n  lowConfidence,\n  highValue,\n  requiresHitl\n} }];\n",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000319",
+      "name": "Reconciliation & Guardrail Rules",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3080,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c3d4e5f6-0000-4000-8000-000000000320-c1",
+              "leftValue": "={{ $json.requiresHitl }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000320",
+      "name": "IF Requires HITL?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3300,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "u1IMTore8jbFn9XG",
+          "cachedResultName": "Sub-Workflow: Audit Logger"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "idempotency_key": "={{ $json.idempotency_key }}",
+            "invoice_id": "={{ $json.extracted.invoice_id }}",
+            "state": "matched",
+            "actor": "system",
+            "details": "={{ { \"po_number\": $json.extracted.po_number } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "idempotency_key",
+              "displayName": "idempotency_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "invoice_id",
+              "displayName": "invoice_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "state",
+              "displayName": "state",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "actor",
+              "displayName": "actor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "details",
+              "displayName": "details",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "object"
+            }
+          ],
+          "attemptToConvertTypes": false
+        },
+        "mode": "once",
+        "options": {}
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000321",
+      "name": "Audit: MATCHED",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        3520,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:5678/webhook/mock-gateway/payouts",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"idempotency_key\": $('Reconciliation & Guardrail Rules').first().json.idempotency_key, \"invoice_id\": $('Reconciliation & Guardrail Rules').first().json.extracted.invoice_id, \"amount\": $('Reconciliation & Guardrail Rules').first().json.extracted.total_amount, \"vendor_id\": $('Reconciliation & Guardrail Rules').first().json.extracted.vendor_id, \"po_number\": $('Reconciliation & Guardrail Rules').first().json.extracted.po_number, \"currency\": $('Reconciliation & Guardrail Rules').first().json.extracted.currency || $('Reconciliation & Guardrail Rules').first().json.po?.currency || 'USD' } }}",
+        "options": {}
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000322",
+      "name": "Trigger Payout",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3740,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "u1IMTore8jbFn9XG",
+          "cachedResultName": "Sub-Workflow: Audit Logger"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "idempotency_key": "={{ $('Reconciliation & Guardrail Rules').first().json.idempotency_key }}",
+            "invoice_id": "={{ $('Reconciliation & Guardrail Rules').first().json.extracted.invoice_id }}",
+            "state": "paid",
+            "actor": "system",
+            "details": "={{ { \"payout\": $json } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "idempotency_key",
+              "displayName": "idempotency_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "invoice_id",
+              "displayName": "invoice_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "state",
+              "displayName": "state",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "actor",
+              "displayName": "actor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "details",
+              "displayName": "details",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "object"
+            }
+          ],
+          "attemptToConvertTypes": false
+        },
+        "mode": "once",
+        "options": {}
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000323",
+      "name": "Audit: PAID",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        3960,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "u1IMTore8jbFn9XG",
+          "cachedResultName": "Sub-Workflow: Audit Logger"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "idempotency_key": "={{ $json.idempotency_key }}",
+            "invoice_id": "={{ $json.extracted.invoice_id }}",
+            "state": "flagged",
+            "actor": "system",
+            "details": "={{ { \"discrepancies\": $json.discrepancies, \"confidence\": $json.extracted.confidence_score, \"highValue\": $json.highValue, \"lowConfidence\": $json.lowConfidence } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "idempotency_key",
+              "displayName": "idempotency_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "invoice_id",
+              "displayName": "invoice_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "state",
+              "displayName": "state",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "actor",
+              "displayName": "actor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "details",
+              "displayName": "details",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "object"
+            }
+          ],
+          "attemptToConvertTypes": false
+        },
+        "mode": "once",
+        "options": {}
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000324",
+      "name": "Audit: FLAGGED",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        3520,
+        660
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "message",
+        "operation": "sendAndWait",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#finance-approvals"
+        },
+        "message": "=*Invoice Reconciliation Review Required*\n• *Invoice ID:* {{ $('Reconciliation & Guardrail Rules').first().json.extracted.invoice_id }}\n• *PO Number:* {{ $('Reconciliation & Guardrail Rules').first().json.extracted.po_number }}\n• *Amount:* ${{ $('Reconciliation & Guardrail Rules').first().json.extracted.total_amount }}\n• *OCR Confidence:* {{ ($('Reconciliation & Guardrail Rules').first().json.extracted.confidence_score * 100).toFixed(1) }}%\n• *Flags:* {{ $('Reconciliation & Guardrail Rules').first().json.discrepancies.length ? $('Reconciliation & Guardrail Rules').first().json.discrepancies.join(', ') : 'High Value / Low Confidence' }}",
+        "responseType": "approval",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double",
+            "approveLabel": "Approve",
+            "disapproveLabel": "Decline"
+          }
+        },
+        "captureResponder": true,
+        "approvers": [],
+        "unauthorizedReplyText": "You are not authorized to respond to this request.",
+        "postDecisionBehavior": "showOutcome",
+        "options": {
+          "limitWaitTime": {
+            "values": {
+              "limitType": "afterTimeInterval",
+              "resumeAmount": 24,
+              "resumeUnit": "hours"
+            }
+          }
+        }
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000325",
+      "name": "Slack Approval",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        3740,
+        660
+      ],
+      "credentials": {
+        "slackOAuth2Api": {
+          "id": "owGju7gjMscyYKIs",
+          "name": "Slack account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c3d4e5f6-0000-4000-8000-000000000326-c1",
+              "leftValue": "={{ Boolean($json.data?.approved) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000326",
+      "name": "IF Manager Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4180,
+        660
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "u1IMTore8jbFn9XG",
+          "cachedResultName": "Sub-Workflow: Audit Logger"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "idempotency_key": "={{ $('Reconciliation & Guardrail Rules').first().json.idempotency_key }}",
+            "invoice_id": "={{ $('Reconciliation & Guardrail Rules').first().json.extracted.invoice_id }}",
+            "state": "approved",
+            "actor": "={{ $json.data.responder?.id || $json.data.responder?.username || $json.data.responder?.name || 'slack_approver' }}",
+            "details": "={{ { \"responder\": $json.data.responder || null, \"respondedAt\": $json.data.respondedAt } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "idempotency_key",
+              "displayName": "idempotency_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "invoice_id",
+              "displayName": "invoice_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "state",
+              "displayName": "state",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "actor",
+              "displayName": "actor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "details",
+              "displayName": "details",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "object"
+            }
+          ],
+          "attemptToConvertTypes": false
+        },
+        "mode": "once",
+        "options": {}
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000327",
+      "name": "Audit: APPROVED",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        4840,
+        540
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "u1IMTore8jbFn9XG",
+          "cachedResultName": "Sub-Workflow: Audit Logger"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "idempotency_key": "={{ $('Reconciliation & Guardrail Rules').first().json.idempotency_key }}",
+            "invoice_id": "={{ $('Reconciliation & Guardrail Rules').first().json.extracted.invoice_id }}",
+            "state": "rejected",
+            "actor": "={{ $json.data.responder?.id || $json.data.responder?.username || $json.data.responder?.name || 'slack_approver' }}",
+            "details": "={{ { \"responder\": $json.data.responder || null, \"respondedAt\": $json.data.respondedAt } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "idempotency_key",
+              "displayName": "idempotency_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "invoice_id",
+              "displayName": "invoice_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "state",
+              "displayName": "state",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "actor",
+              "displayName": "actor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "details",
+              "displayName": "details",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "object"
+            }
+          ],
+          "attemptToConvertTypes": false
+        },
+        "mode": "once",
+        "options": {}
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000330",
+      "name": "Audit: REJECTED",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        4400,
+        820
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c3d4e5f6-0000-4000-8000-000000000331-c1",
+              "leftValue": "={{ $json.data?.approved !== undefined }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000331",
+      "name": "IF Decision Received?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3960,
+        660
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "u1IMTore8jbFn9XG",
+          "cachedResultName": "Sub-Workflow: Audit Logger"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "idempotency_key": "={{ $('Reconciliation & Guardrail Rules').first().json.idempotency_key }}",
+            "invoice_id": "={{ $('Reconciliation & Guardrail Rules').first().json.extracted.invoice_id }}",
+            "state": "failed",
+            "actor": "system",
+            "details": "={{ { \"reason\": $json.error ? \"hitl_timeout_or_slack_failure\" : \"hitl_no_longer_open\", \"current_state\": $json.current_state ?? null, \"error\": $json.error?.message ?? null, \"received\": $json } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "idempotency_key",
+              "displayName": "idempotency_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "invoice_id",
+              "displayName": "invoice_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "state",
+              "displayName": "state",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "actor",
+              "displayName": "actor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "details",
+              "displayName": "details",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "object"
+            }
+          ],
+          "attemptToConvertTypes": false
+        },
+        "mode": "once",
+        "options": {}
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000332",
+      "name": "Audit: HITL FAILED",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        4180,
+        900
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c3d4e5f6-0000-4000-8000-000000000401-c1",
+              "leftValue": "={{ $('Compute Idempotency Key').first().json.file_url }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000401",
+      "name": "IF Has File URL?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1920,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Compute Idempotency Key').first().json.file_url }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000402",
+      "name": "Download Invoice File",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2080,
+        680
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c3d4e5f6-0000-4000-8000-000000000403-c1",
+              "leftValue": "={{ (($binary?.data?.fileName || $('Compute Idempotency Key').first().json.file_url || '').split('?')[0].split('#')[0].split('.').pop() || $binary?.data?.mimeType || '').toLowerCase() }}",
+              "rightValue": "pdf",
+              "operator": {
+                "type": "string",
+                "operation": "contains",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000403",
+      "name": "IF Is PDF?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2220,
+        680
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "data",
+        "options": {
+          "joinPages": true
+        }
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000404",
+      "name": "Extract PDF Text",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        2360,
+        600
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const meta = $('Compute Idempotency Key').first().json;\nconst item = $json || {};\nconst candidates = [item.text, item.data, meta.raw_text];\nlet text = '';\nfor (const c of candidates) {\n  if (typeof c === 'string' && c.trim()) { text = c; break; }\n}\nif (!text.trim()) {\n  throw new Error('No invoice text available: PDF/text extraction and OCR both produced no text, and raw_text was empty.');\n}\nreturn [{ json: { ...meta, raw_text: text, text_source: meta.file_url ? 'file' : 'raw_text' } }];"
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000406",
+      "name": "Prepare Invoice Text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2520,
+        680
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst rec = $('Reconciliation & Guardrail Rules').first().json;\nconst ex = rec.extracted || {};\nconst po = rec.po || null;\n\nconst isPresent = (v) => v !== null && v !== undefined && String(v).trim() !== '';\nconst issues = [];\n\nif (!isPresent(rec.idempotency_key)) issues.push('MISSING_IDEMPOTENCY_KEY');\nif (!isPresent(ex.invoice_id)) issues.push('MISSING_INVOICE_ID');\n\nconst amountRaw = ex.total_amount;\nif (!isPresent(amountRaw)) {\n  issues.push('MISSING_AMOUNT');\n} else if (!Number.isFinite(Number(amountRaw))) {\n  issues.push('INVALID_AMOUNT');\n} else if (Number(amountRaw) <= 0) {\n  issues.push('NON_POSITIVE_AMOUNT');\n}\n\nif (!po || !isPresent(po.po_number)) issues.push('PO_NOT_FOUND');\nif (!isPresent(ex.vendor_id)) issues.push('MISSING_VENDOR');\nif (!isPresent(ex.po_number)) issues.push('MISSING_PO_NUMBER');\n\nif (po && isPresent(po.vendor_id) && isPresent(ex.vendor_id) &&\n    String(ex.vendor_id).trim().toUpperCase() !== String(po.vendor_id).trim().toUpperCase()) {\n  issues.push('VENDOR_MISMATCH');\n}\n\nconst exCurrency = String(ex.currency || '').trim().toUpperCase();\nconst poCurrency = String((po && po.currency) || '').trim().toUpperCase();\nif (exCurrency && poCurrency && exCurrency !== poCurrency) issues.push('CURRENCY_MISMATCH');\n\n// A reviewer may only clear a low-confidence hold after verifying/correcting fields\n// against the source; hard financial mismatches are never cleared by a click.\nconst reviewerVerified = rec.reviewer_verified === true;\nconst confidence = Number(ex.confidence_score);\nif ((!Number.isFinite(confidence) || confidence < 0.95) && !reviewerVerified) {\n  issues.push('LOW_CONFIDENCE');\n}\n\nconst HARD = ['PO_NOT_FOUND','PO_CLOSED','VENDOR_MISMATCH','AMOUNT_MISMATCH','TAX_MISMATCH',\n  'MISSING_AMOUNT','MISSING_TAX','MISSING_VENDOR','MISSING_PO_NUMBER','INVALID_AMOUNT',\n  'NON_POSITIVE_AMOUNT','CURRENCY_MISMATCH','GATEWAY_ALREADY_PAID'];\nconst discrepancies = Array.isArray(rec.discrepancies) ? rec.discrepancies : [];\nfor (const d of discrepancies) {\n  const code = String(d).split(':')[0].trim();\n  if (HARD.includes(code) && !issues.includes(code)) issues.push(code);\n}\n\nconst finalIssues = [...new Set(issues)];\nreturn [{ json: {\n  ...rec,\n  payout_allowed: finalIssues.length === 0,\n  payout_issues: finalIssues,\n  reviewer_verified: reviewerVerified,\n  payout_checked_at: new Date().toISOString(),\n} }];\n",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000340",
+      "name": "Payout Gate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3180,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c3d4e5f6-0000-4000-8000-000000000341-c1",
+              "leftValue": "={{ $json.payout_allowed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000341",
+      "name": "IF Payout Allowed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3400,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "u1IMTore8jbFn9XG",
+          "cachedResultName": "Sub-Workflow: Audit Logger"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "idempotency_key": "={{ $('Reconciliation & Guardrail Rules').first().json.idempotency_key }}",
+            "invoice_id": "={{ $('Reconciliation & Guardrail Rules').first().json.extracted.invoice_id }}",
+            "state": "failed",
+            "actor": "payout_gate",
+            "details": "={{ { \"reason\": \"payout_blocked\", \"issues\": $json.payout_issues, \"amount\": $('Reconciliation & Guardrail Rules').first().json.extracted.total_amount, \"vendor_id\": $('Reconciliation & Guardrail Rules').first().json.extracted.vendor_id, \"po_number\": $('Reconciliation & Guardrail Rules').first().json.extracted.po_number, \"confidence\": $('Reconciliation & Guardrail Rules').first().json.extracted.confidence_score, \"discrepancies\": $('Reconciliation & Guardrail Rules').first().json.discrepancies } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "idempotency_key",
+              "displayName": "idempotency_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "invoice_id",
+              "displayName": "invoice_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "state",
+              "displayName": "state",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "actor",
+              "displayName": "actor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "details",
+              "displayName": "details",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "object"
+            }
+          ],
+          "attemptToConvertTypes": false
+        },
+        "mode": "once",
+        "options": {}
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000342",
+      "name": "Audit: PAYOUT BLOCKED",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        3620,
+        660
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "f1e2d3c4-0000-4000-8000-000000000501-c1",
+              "leftValue": "={{ $json.text }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "f1e2d3c4-0000-4000-8000-000000000501",
+      "name": "IF PDF Text?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2580,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ocr:8080/ocr",
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "data",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "f1e2d3c4-0000-4000-8000-000000000502",
+      "name": "OCR Invoice Image",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "position": [
+        2580,
+        760
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const original = $('Download Invoice File').first();\nif (!original.binary || !original.binary.data) {\n  throw new Error('No original file binary available for OCR');\n}\nreturn [{ json: {}, binary: original.binary }];"
+      },
+      "id": "f1e2d3c4-0000-4000-8000-000000000503",
+      "name": "Restore File Binary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2340,
+        760
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = ($json.body && typeof $json.body === 'object') ? $json.body : ($json || {});\nconst headers = $json.headers || {};\nconst raw = JSON.stringify(body || {});\nconst ip = String(headers['cf-connecting-ip'] || headers['x-forwarded-for'] || headers['x-real-ip'] || 'unknown')\n  .split(',')[0].trim() || 'unknown';\nconst windowId = new Date(Math.floor(Date.now() / 60000) * 60000).toISOString();\n\nconst issues = [];\nif (raw.length > 1048576) issues.push('PAYLOAD_TOO_LARGE');\n\nconst vendor = String(body.vendor_id || '').trim();\nconst invoice = String(body.invoice_id || '').trim();\nconst hasSource = Boolean(String(body.raw_text || '').trim() || String(body.file_url || '').trim());\nif (!invoice) issues.push('MISSING_INVOICE_ID');\nif (!vendor) issues.push('MISSING_VENDOR_ID');\nif (!hasSource) issues.push('MISSING_SOURCE');\n\nreturn [{ json: {\n  valid: issues.length === 0,\n  issues,\n  status_code: issues.includes('PAYLOAD_TOO_LARGE') ? 413 : 400,\n  payload_bytes: raw.length,\n  rate_key: `ratelimit:ingest:${ip}:${windowId}`,\n  body,\n} }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000601",
+      "name": "Guard Ingest Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c3d4e5f6-0000-4000-8000-000000000602-c1",
+              "leftValue": "={{ $json.valid === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000602",
+      "name": "IF Payload Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "incr",
+        "key": "={{ $json.rate_key }}",
+        "keyType": "string",
+        "expire": true,
+        "ttl": 120,
+        "options": {}
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000603",
+      "name": "Rate Limit Counter",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        660,
+        120
+      ],
+      "credentials": {
+        "redis": {
+          "id": "recon-redis",
+          "name": "Recon Redis"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const values = Object.values($json || {});\nconst count = Number(values.find((v) => typeof v === 'number' || /^\\d+$/.test(String(v))) || 0);\nreturn [{ json: { rate_count: count, rate_key: $('Guard Ingest Payload').first().json.rate_key } }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000604",
+      "name": "Read Rate Limit",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c3d4e5f6-0000-4000-8000-000000000605-c1",
+              "leftValue": "={{ Number($json.rate_count) <= 60 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000605",
+      "name": "IF Rate Allowed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"status\": \"rejected\", \"error\": \"invalid_ingest_payload\", \"issues\": $json.issues, \"payload_bytes\": $json.payload_bytes } }}",
+        "options": {
+          "responseCode": "={{ $json.status_code || 400 }}"
+        }
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000606",
+      "name": "Respond Bad Request",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"status\": \"rejected\", \"error\": \"rate_limited\", \"limit_per_minute\": 60, \"retry_after_seconds\": 60 } }}",
+        "options": {
+          "responseCode": 429
+        }
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000607",
+      "name": "Respond Rate Limited",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1320,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "database",
+        "operation": "executeQuery",
+        "query": "SELECT $1::text AS idempotency_key,\n       (SELECT invoice_id FROM invoices\n        WHERE idempotency_key = $1 OR ($2 <> 'PENDING_OCR' AND invoice_id = $2)\n        ORDER BY (idempotency_key = $1) DESC LIMIT 1) AS invoice_id,\n       (SELECT current_state FROM invoices\n        WHERE idempotency_key = $1 OR ($2 <> 'PENDING_OCR' AND invoice_id = $2)\n        ORDER BY (idempotency_key = $1) DESC LIMIT 1) AS current_state;",
+        "options": {
+          "queryReplacement": "={{ [ $('Compute Idempotency Key').first().json.idempotency_key, $('Compute Idempotency Key').first().json.raw_invoice_id ] }}"
+        }
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000608",
+      "name": "Lookup Existing Invoice",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        1100,
+        760
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "finance-ops-db",
+          "name": "Finance Ops DB"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "resource": "database",
+        "operation": "executeQuery",
+        "query": "SELECT $1::text AS idempotency_key,\n       (SELECT current_state FROM invoices WHERE idempotency_key = $1) AS current_state;",
+        "options": {
+          "queryReplacement": "={{ [ $('Reconciliation & Guardrail Rules').first().json.idempotency_key ] }}"
+        }
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000609",
+      "name": "Check HITL Still Open",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        4400,
+        540
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "finance-ops-db",
+          "name": "Finance Ops DB"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c3d4e5f6-0000-4000-8000-000000000610-c1",
+              "leftValue": "={{ $json.current_state === 'flagged' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000610",
+      "name": "IF HITL Still Open?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4620,
+        540
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=http://localhost:5678/webhook/mock-gateway/payout-status?idempotency_key={{ $('Reconciliation & Guardrail Rules').first().json.idempotency_key }}",
+        "options": {}
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000611",
+      "name": "Lookup Payout Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3740,
+        460
+      ],
+      "retryOnFail": true,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c3d4e5f6-0000-4000-8000-000000000612-c1",
+              "leftValue": "={{ $json.found === true && $json.status === 'SETTLED' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000612",
+      "name": "IF Payout Recovered?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3960,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "key": "=invoice:lock:{{ $('Compute Idempotency Key').first().json.idempotency_key }}",
+        "keyType": "string",
+        "options": {}
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000614",
+      "name": "Release Lock On Failure",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        4620,
+        900
+      ],
+      "credentials": {
+        "redis": {
+          "id": "recon-redis",
+          "name": "Recon Redis"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "u1IMTore8jbFn9XG",
+          "cachedResultName": "Sub-Workflow: Audit Logger"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "idempotency_key": "={{ $('Reconciliation & Guardrail Rules').first().json.idempotency_key }}",
+            "invoice_id": "={{ $('Reconciliation & Guardrail Rules').first().json.extracted.invoice_id }}",
+            "state": "failed",
+            "actor": "system",
+            "details": "={{ { \"reason\": \"payout_timeout_or_gateway_unavailable\", \"recovered_status\": $json.status ?? null, \"gateway\": $json } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "idempotency_key",
+              "displayName": "idempotency_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "invoice_id",
+              "displayName": "invoice_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "state",
+              "displayName": "state",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "actor",
+              "displayName": "actor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "details",
+              "displayName": "details",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "object"
+            }
+          ],
+          "attemptToConvertTypes": false
+        },
+        "mode": "once",
+        "options": {}
+      },
+      "id": "c3d4e5f6-0000-4000-8000-000000000613",
+      "name": "Audit: PAYOUT FAILED",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        4180,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "key": "=invoice:lock:{{ $('Compute Idempotency Key').first().json.idempotency_key }}",
+        "keyType": "string",
+        "options": {}
+      },
+      "id": "c3f2e59b-d350-490a-81b4-5b68cd101a65",
+      "name": "Release Duplicate Lock",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        1320,
+        760
+      ],
+      "credentials": {
+        "redis": {
+          "id": "recon-redis",
+          "name": "Recon Redis"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "u1IMTore8jbFn9XG",
+          "cachedResultName": "Sub-Workflow: Audit Logger"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "idempotency_key": "={{ $('Compute Idempotency Key').first().json.idempotency_key }}",
+            "invoice_id": "={{ $('Compute Idempotency Key').first().json.raw_invoice_id }}",
+            "state": "failed",
+            "actor": "system",
+            "details": "={{ { reason: 'snapshot_persistence_failed', extracted_invoice_id: $('Normalize Extraction').first().json.extracted.invoice_id ?? null } }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "idempotency_key",
+              "displayName": "idempotency_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "invoice_id",
+              "displayName": "invoice_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "state",
+              "displayName": "state",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "actor",
+              "displayName": "actor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "details",
+              "displayName": "details",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "object"
+            }
+          ],
+          "attemptToConvertTypes": false
+        },
+        "mode": "once",
+        "options": {}
+      },
+      "id": "4849bd55-99d0-4565-96eb-a74166f7e750",
+      "name": "Audit: SNAPSHOT FAILED",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        2640,
+        680
+      ]
+    }
+  ],
+  "connections": {
+    "Ingest Invoice": {
+      "main": [
+        [
+          {
+            "node": "Guard Ingest Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute Idempotency Key": {
+      "main": [
+        [
+          {
+            "node": "Acquire Cache Lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim Idempotency Key": {
+      "main": [
+        [
+          {
+            "node": "IF New Invoice?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF New Invoice?": {
+      "main": [
+        [
+          {
+            "node": "Cache Lock",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Release Duplicate Lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cache Lock": {
+      "main": [
+        [
+          {
+            "node": "Audit: RECEIVED",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Audit: RECEIVED": {
+      "main": [
+        [
+          {
+            "node": "Respond Accepted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond Accepted": {
+      "main": [
+        [
+          {
+            "node": "IF Has File URL?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Extract Invoice Entities",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Invoice Entities": {
+      "main": [
+        [
+          {
+            "node": "Normalize Extraction",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Extraction": {
+      "main": [
+        [
+          {
+            "node": "Persist Invoice Snapshot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Persist Invoice Snapshot": {
+      "main": [
+        [
+          {
+            "node": "Fetch PO",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Check Payment Gateway",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Audit: SNAPSHOT FAILED",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch PO": {
+      "main": [
+        [
+          {
+            "node": "Wait for Lookups",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Payment Gateway": {
+      "main": [
+        [
+          {
+            "node": "Wait for Lookups",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Wait for Lookups": {
+      "main": [
+        [
+          {
+            "node": "Reconciliation & Guardrail Rules",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reconciliation & Guardrail Rules": {
+      "main": [
+        [
+          {
+            "node": "IF Requires HITL?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Requires HITL?": {
+      "main": [
+        [
+          {
+            "node": "Audit: FLAGGED",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Audit: MATCHED",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Audit: MATCHED": {
+      "main": [
+        [
+          {
+            "node": "Payout Gate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trigger Payout": {
+      "main": [
+        [
+          {
+            "node": "Audit: PAID",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Lookup Payout Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Audit: FLAGGED": {
+      "main": [
+        [
+          {
+            "node": "Slack Approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Manager Approved?": {
+      "main": [
+        [
+          {
+            "node": "Check HITL Still Open",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Audit: REJECTED",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Audit: APPROVED": {
+      "main": [
+        [
+          {
+            "node": "Payout Gate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Extract Invoice Entities",
+            "type": "ai_languageModel",
+            "index": 0
+          },
+          {
+            "node": "Structured Output Parser",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack Approval": {
+      "main": [
+        [
+          {
+            "node": "IF Decision Received?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Audit: HITL FAILED",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Decision Received?": {
+      "main": [
+        [
+          {
+            "node": "IF Manager Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Audit: HITL FAILED",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Has File URL?": {
+      "main": [
+        [
+          {
+            "node": "Download Invoice File",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Invoice Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Invoice File": {
+      "main": [
+        [
+          {
+            "node": "IF Is PDF?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Is PDF?": {
+      "main": [
+        [
+          {
+            "node": "Extract PDF Text",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "OCR Invoice Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract PDF Text": {
+      "main": [
+        [
+          {
+            "node": "IF PDF Text?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Invoice Text": {
+      "main": [
+        [
+          {
+            "node": "Extract Invoice Entities",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Payout Gate": {
+      "main": [
+        [
+          {
+            "node": "IF Payout Allowed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Payout Allowed?": {
+      "main": [
+        [
+          {
+            "node": "Trigger Payout",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Audit: PAYOUT BLOCKED",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF PDF Text?": {
+      "main": [
+        [
+          {
+            "node": "Prepare Invoice Text",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Restore File Binary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OCR Invoice Image": {
+      "main": [
+        [
+          {
+            "node": "Prepare Invoice Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restore File Binary": {
+      "main": [
+        [
+          {
+            "node": "OCR Invoice Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guard Ingest Payload": {
+      "main": [
+        [
+          {
+            "node": "IF Payload Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Payload Valid?": {
+      "main": [
+        [
+          {
+            "node": "Rate Limit Counter",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Bad Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rate Limit Counter": {
+      "main": [
+        [
+          {
+            "node": "Read Rate Limit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Rate Limit": {
+      "main": [
+        [
+          {
+            "node": "IF Rate Allowed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Rate Allowed?": {
+      "main": [
+        [
+          {
+            "node": "Compute Idempotency Key",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Rate Limited",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lookup Existing Invoice": {
+      "main": [
+        [
+          {
+            "node": "Respond Duplicate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check HITL Still Open": {
+      "main": [
+        [
+          {
+            "node": "IF HITL Still Open?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF HITL Still Open?": {
+      "main": [
+        [
+          {
+            "node": "Audit: APPROVED",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Audit: HITL FAILED",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lookup Payout Status": {
+      "main": [
+        [
+          {
+            "node": "IF Payout Recovered?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Audit: PAYOUT FAILED",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Payout Recovered?": {
+      "main": [
+        [
+          {
+            "node": "Audit: PAID",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Audit: PAYOUT FAILED",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Audit: REJECTED": {
+      "main": [
+        [
+          {
+            "node": "Release Lock On Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Audit: HITL FAILED": {
+      "main": [
+        [
+          {
+            "node": "Release Lock On Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Audit: PAYOUT BLOCKED": {
+      "main": [
+        [
+          {
+            "node": "Release Lock On Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Audit: PAYOUT FAILED": {
+      "main": [
+        [
+          {
+            "node": "Release Lock On Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Acquire Cache Lock": {
+      "main": [
+        [
+          {
+            "node": "IF Cache Lock Acquired?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Cache Lock Acquired?": {
+      "main": [
+        [
+          {
+            "node": "Claim Idempotency Key",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Lookup Existing Invoice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Release Duplicate Lock": {
+      "main": [
+        [
+          {
+            "node": "Lookup Existing Invoice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Audit: SNAPSHOT FAILED": {
+      "main": [
+        [
+          {
+            "node": "Release Lock On Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "jcz99HAILLwE8xQT"
+  },
+  "pinData": {}
+}

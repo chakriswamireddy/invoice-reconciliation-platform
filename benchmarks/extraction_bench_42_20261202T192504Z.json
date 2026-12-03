@@ -1,0 +1,1639 @@
+{
+  "args": {
+    "pdf": 15,
+    "photo": 15,
+    "no_photo": false,
+    "seed": 42,
+    "webhook": "http://localhost:5678/webhook/bench/extract",
+    "out": "/home/chakri/Documents/n8n-test/benchmarks",
+    "delay": 3.0
+  },
+  "results": [
+    {
+      "invoice_id": "INV-BENCH-0001",
+      "po_number": "PO-2026-2001",
+      "vendor_id": "VEND-01",
+      "total_amount": 923.28,
+      "tax_rate": 0.12,
+      "line_items": [
+        {
+          "description": "Freight Services",
+          "quantity": 2,
+          "unit_price": 461.64,
+          "line_total": 923.28
+        }
+      ],
+      "source": "pdf",
+      "file": "INV-BENCH-0001.pdf",
+      "http_status": 200,
+      "error": null,
+      "got": {
+        "invoice_id": "INV-BENCH-0001",
+        "po_number": "PO-2026-2001",
+        "vendor_id": "VEND-01",
+        "total_amount": 923.28,
+        "tax_rate": 0.12,
+        "confidence_score": 1,
+        "line_items": [
+          {
+            "description": "Freight Services",
+            "quantity": 2,
+            "unit_price": 461.64,
+            "line_total": 923.28
+          }
+        ]
+      },
+      "fields": {
+        "invoice_id": true,
+        "po_number": true,
+        "vendor_id": true,
+        "total_amount": true,
+        "tax_rate": true,
+        "line_items": true
+      },
+      "exact": true,
+      "confidence": 1
+    },
+    {
+      "invoice_id": "INV-BENCH-0002",
+      "po_number": "PO-2026-2002",
+      "vendor_id": "VEND-05",
+      "total_amount": 3219.5,
+      "tax_rate": 0.2,
+      "line_items": [
+        {
+          "description": "Data Analytics",
+          "quantity": 1,
+          "unit_price": 137.9,
+          "line_total": 137.9
+        },
+        {
+          "description": "Cloud Hosting",
+          "quantity": 2,
+          "unit_price": 1540.8,
+          "line_total": 3081.6
+        }
+      ],
+      "source": "pdf",
+      "file": "INV-BENCH-0002.pdf",
+      "http_status": 200,
+      "error": null,
+      "got": {
+        "invoice_id": "INV-BENCH-0002",
+        "po_number": "PO-2026-2002",
+        "vendor_id": "VEND-05",
+        "total_amount": 3219.5,
+        "tax_rate": 0.2,
+        "confidence_score": 1,
+        "line_items": [
+          {
+            "description": "Data Analytics",
+            "quantity": 1,
+            "unit_price": 137.9,
+            "line_total": 137.9
+          },
+          {
+            "description": "Cloud Hosting",
+            "quantity": 2,
+            "unit_price": 1540.8,
+            "line_total": 3081.6
+          }
+        ]
+      },
+      "fields": {
+        "invoice_id": true,
+        "po_number": true,
+        "vendor_id": true,
+        "total_amount": true,
+        "tax_rate": true,
+        "line_items": true
+      },
+      "exact": true,
+      "confidence": 1
+    },
+    {
+      "invoice_id": "INV-BENCH-0003",
+      "po_number": "PO-2026-2003",
+      "vendor_id": "VEND-02",
+      "total_amount": 6503.44,
+      "tax_rate": 0.2,
+      "line_items": [
+        {
+          "description": "Office Supplies",
+          "quantity": 1,
+          "unit_price": 2288.48,
+          "line_total": 2288.48
+        },
+        {
+          "description": "Office Supplies",
+          "quantity": 4,
+          "unit_price": 1053.74,
+          "line_total": 4214.96
+        }
+      ],
+      "source": "pdf",
+      "file": "INV-BENCH-0003.pdf",
+      "http_status": 200,
+      "error": null,
+      "got": {
+        "invoice_id": "INV-BENCH-0003",
+        "po_number": "PO-2026-2003",
+        "vendor_id": "VEND-02",
+        "total_amount": 6503.44,
+        "tax_rate": 0.2,
+        "confidence_score": 1,
+        "line_items": [
+          {
+            "description": "Office Supplies",
+            "quantity": 1,
+            "unit_price": 2288.48,
+            "line_total": 2288.48
+          },
+          {
+            "description": "Office Supplies",
+            "quantity": 4,
+            "unit_price": 1053.74,
+            "line_total": 4214.96
+          }
+        ]
+      },
+      "fields": {
+        "invoice_id": true,
+        "po_number": true,
+        "vendor_id": true,
+        "total_amount": true,
+        "tax_rate": true,
+        "line_items": true
+      },
+      "exact": true,
+      "confidence": 1
+    },
+    {
+      "invoice_id": "INV-BENCH-0004",
+      "po_number": "PO-2026-2004",
+      "vendor_id": "VEND-05",
+      "total_amount": 12462.98,
+      "tax_rate": 0.05,
+      "line_items": [
+        {
+          "description": "Support Retainer",
+          "quantity": 4,
+          "unit_price": 1631.87,
+          "line_total": 6527.48
+        },
+        {
+          "description": "Security Audit",
+          "quantity": 1,
+          "unit_price": 1678.52,
+          "line_total": 1678.52
+        },
+        {
+          "description": "Cloud Hosting",
+          "quantity": 2,
+          "unit_price": 2128.49,
+          "line_total": 4256.98
+        }
+      ],
+      "source": "pdf",
+      "file": "INV-BENCH-0004.pdf",
+      "http_status": 200,
+      "error": null,
+      "got": {
+        "invoice_id": "INV-BENCH-0004",
+        "po_number": "PO-2026-2004",
+        "vendor_id": "VEND-05",
+        "total_amount": 12462.98,
+        "tax_rate": 0.05,
+        "confidence_score": 1,
+        "line_items": [
+          {
+            "description": "Support Retainer",
+            "quantity": 4,
+            "unit_price": 1631.87,
+            "line_total": 6527.48
+          },
+          {
+            "description": "Security Audit",
+            "quantity": 1,
+            "unit_price": 1678.52,
+            "line_total": 1678.52
+          },
+          {
+            "description": "Cloud Hosting",
+            "quantity": 2,
+            "unit_price": 2128.49,
+            "line_total": 4256.98
+          }
+        ]
+      },
+      "fields": {
+        "invoice_id": true,
+        "po_number": true,
+        "vendor_id": true,
+        "total_amount": true,
+        "tax_rate": true,
+        "line_items": true
+      },
+      "exact": true,
+      "confidence": 1
+    },
+    {
+      "invoice_id": "INV-BENCH-0005",
+      "po_number": "PO-2026-2005",
+      "vendor_id": "VEND-03",
+      "total_amount": 7305.46,
+      "tax_rate": 0.12,
+      "line_items": [
+        {
+          "description": "Freight Services",
+          "quantity": 2,
+          "unit_price": 2027.02,
+          "line_total": 4054.04
+        },
+        {
+          "description": "Data Analytics",
+          "quantity": 2,
+          "unit_price": 1625.71,
+          "line_total": 3251.42
+        }
+      ],
+      "source": "pdf",
+      "file": "INV-BENCH-0005.pdf",
+      "http_status": 200,
+      "error": null,
+      "got": {
+        "invoice_id": "INV-BENCH-0005",
+        "po_number": "PO-2026-2005",
+        "vendor_id": "VEND-03",
+        "total_amount": 7305.46,
+        "tax_rate": 0.12,
+        "confidence_score": 1,
+        "line_items": [
+          {
+            "description": "Freight Services",
+            "quantity": 2,
+            "unit_price": 2027.02,
+            "line_total": 4054.04
+          },
+          {
+            "description": "Data Analytics",
+            "quantity": 2,
+            "unit_price": 1625.71,
+            "line_total": 3251.42
+          }
+        ]
+      },
+      "fields": {
+        "invoice_id": true,
+        "po_number": true,
+        "vendor_id": true,
+        "total_amount": true,
+        "tax_rate": true,
+        "line_items": true
+      },
+      "exact": true,
+      "confidence": 1
+    },
+    {
+      "invoice_id": "INV-BENCH-0006",
+      "po_number": "PO-2026-2006",
+      "vendor_id": "VEND-03",
+      "total_amount": 3700.32,
+      "tax_rate": 0.08,
+      "line_items": [
+        {
+          "description": "Freight Services",
+          "quantity": 3,
+          "unit_price": 1233.44,
+          "line_total": 3700.32
+        }
+      ],
+      "source": "pdf",
+      "file": "INV-BENCH-0006.pdf",
+      "http_status": 200,
+      "error": null,
+      "got": {
+        "invoice_id": "INV-BENCH-0006",
+        "po_number": "PO-2026-2006",
+        "vendor_id": "VEND-03",
+        "total_amount": 3700.32,
+        "tax_rate": 0.08,
+        "confidence_score": 1,
+        "line_items": [
+          {
+            "description": "Freight Services",
+            "quantity": 3,
+            "unit_price": 1233.44,
+            "line_total": 3700.32
+          }
+        ]
+      },
+      "fields": {
+        "invoice_id": true,
+        "po_number": true,
+        "vendor_id": true,
+        "total_amount": true,
+        "tax_rate": true,
+        "line_items": true
+      },
+      "exact": true,
+      "confidence": 1
+    },
+    {
+      "invoice_id": "INV-BENCH-0007",
+      "po_number": "PO-2026-2007",
+      "vendor_id": "VEND-04",
+      "total_amount": 1385.73,
+      "tax_rate": 0.18,
+      "line_items": [
+        {
+          "description": "Media Production",
+          "quantity": 3,
+          "unit_price": 461.91,
+          "line_total": 1385.73
+        }
+      ],
+      "source": "pdf",
+      "file": "INV-BENCH-0007.pdf",
+      "http_status": 200,
+      "error": null,
+      "got": {
+        "invoice_id": "INV-BENCH-0007",
+        "po_number": "PO-2026-2007",
+        "vendor_id": "VEND-04",
+        "total_amount": 1385.73,
+        "tax_rate": 0.18,
+        "confidence_score": 1,
+        "line_items": [
+          {
+            "description": "Media Production",
+            "quantity": 3,
+            "unit_price": 461.91,
+            "line_total": 1385.73
+          }
+        ]
+      },
+      "fields": {
+        "invoice_id": true,
+        "po_number": true,
+        "vendor_id": true,
+        "total_amount": true,
+        "tax_rate": true,
+        "line_items": true
+      },
+      "exact": true,
+      "confidence": 1
+    },
+    {
+      "invoice_id": "INV-BENCH-0008",
+      "po_number": "PO-2026-2008",
+      "vendor_id": "VEND-04",
+      "total_amount": 1272.72,
+      "tax_rate": 0.08,
+      "line_items": [
+        {
+          "description": "Cloud Hosting",
+          "quantity": 4,
+          "unit_price": 318.18,
+          "line_total": 1272.72
+        }
+      ],
+      "source": "pdf",
+      "file": "INV-BENCH-0008.pdf",
+      "http_status": 200,
+      "error": null,
+      "got": {
+        "invoice_id": "INV-BENCH-0008",
+        "po_number": "PO-2026-2008",
+        "vendor_id": "VEND-04",
+        "total_amount": 1272.72,
+        "tax_rate": 0.08,
+        "confidence_score": 1,
+        "line_items": [
+          {
+            "description": "Cloud Hosting",
+            "quantity": 4,
+            "unit_price": 318.18,
+            "line_total": 1272.72
+          }
+        ]
+      },
+      "fields": {
+        "invoice_id": true,
+        "po_number": true,
+        "vendor_id": true,
+        "total_amount": true,
+        "tax_rate": true,
+        "line_items": true
+      },
+      "exact": true,
+      "confidence": 1
+    },
+    {
+      "invoice_id": "INV-BENCH-0009",
+      "po_number": "PO-2026-2009",
+      "vendor_id": "VEND-04",
+      "total_amount": 8504.61,
+      "tax_rate": 0.18,
+      "line_items": [
+        {
+          "description": "Cloud Hosting",
+          "quantity": 4,
+          "unit_price": 1610.89,
+          "line_total": 6443.56
+        },
+        {
+          "description": "Media Production",
+          "quantity": 1,
+          "unit_price": 2061.05,
+          "line_total": 2061.05
+        }
+      ],
+      "source": "pdf",
+      "file": "INV-BENCH-0009.pdf",
+      "http_status": 200,
+      "error": null,
+      "got": {
+        "invoice_id": "INV-BENCH-0009",
+        "po_number": "PO-2026-2009",
+        "vendor_id": "VEND-04",
+        "total_amount": 8504.61,
+        "tax_rate": 0.18,
+        "confidence_score": 1,
+        "line_items": [
+          {
+            "description": "Cloud Hosting",
+            "quantity": 4,
+            "unit_price": 1610.89,
+            "line_total": 6443.56
+          },
+          {
+            "description": "Media Production",
+            "quantity": 1,
+            "unit_price": 2061.05,
+            "line_total": 2061.05
+          }
+        ]
+      },
+      "fields": {
+        "invoice_id": true,
+        "po_number": true,
+        "vendor_id": true,
+        "total_amount": true,
+        "tax_rate": true,
+        "line_items": true
+      },
+      "exact": true,
+      "confidence": 1
+    },
+    {
+      "invoice_id": "INV-BENCH-0010",
+      "po_number": "PO-2026-2010",
+      "vendor_id": "VEND-03",
+      "total_amount": 7598.76,
+      "tax_rate": 0.2,
+      "line_items": [
+        {
+          "description": "Data Analytics",
+          "quantity": 3,
+          "unit_price": 2532.92,
+          "line_total": 7598.76
+        }
+      ],
+      "source": "pdf",
+      "file": "INV-BENCH-0010.pdf",
+      "http_status": 200,
+      "error": null,
+      "got": {
+        "invoice_id": "INV-BENCH-0010",
+        "po_number": "PO-2026-2010",
+        "vendor_id": "VEND-03",
+        "total_amount": 7598.76,
+        "tax_rate": 0.2,
+        "confidence_score": 1,
+        "line_items": [
+          {
+            "description": "Data Analytics",
+            "quantity": 3,
+            "unit_price": 2532.92,
+            "line_total": 7598.76
+          }
+        ]
+      },
+      "fields": {
+        "invoice_id": true,
+        "po_number": true,
+        "vendor_id": true,
+        "total_amount": true,
+        "tax_rate": true,
+        "line_items": true
+      },
+      "exact": true,
+      "confidence": 1
+    },
+    {
+      "invoice_id": "INV-BENCH-0011",
+      "po_number": null,
+      "vendor_id": "VEND-05",
+      "total_amount": 2698.98,
+      "tax_rate": 0.2,
+      "line_items": [
+        {
+          "description": "Security Audit",
+          "quantity": 4,
+          "unit_price": 107.46,
+          "line_total": 429.84
+        },
+        {
+          "description": "Data Analytics",
+          "quantity": 3,
+          "unit_price": 756.38,
+          "line_total": 2269.14
+        }
+      ],
+      "source": "pdf",
+      "file": "INV-BENCH-0011.pdf",
+      "http_status": 200,
+      "error": null,
+      "got": {
+        "invoice_id": "INV-BENCH-0011",
+        "po_number": null,
+        "vendor_id": "VEND-05",
+        "total_amount": 2698.98,
+        "tax_rate": 0.2,
+        "confidence_score": 0.95,
+        "line_items": [
+          {
+            "description": "Security Audit",
+            "quantity": 4,
+            "unit_price": 107.46,
+            "line_total": 429.84
+          },
+          {
+            "description": "Data Analytics",
+            "quantity": 3,
+            "unit_price": 756.38,
+            "line_total": 2269.14
+          }
+        ]
+      },
+      "fields": {
+        "invoice_id": true,
+        "po_number": true,
+        "vendor_id": true,
+        "total_amount": true,
+        "tax_rate": true,
+        "line_items": true
+      },
+      "exact": true,
+      "confidence": 0.95
+    },
+    {
+      "invoice_id": "INV-BENCH-0012",
+      "po_number": "PO-2026-2012",
+      "vendor_id": "VEND-04",
+      "total_amount": 3992.52,
+      "tax_rate": 0.2,
+      "line_items": [
+        {
+          "description": "Office Supplies",
+          "quantity": 2,
+          "unit_price": 1996.26,
+          "line_total": 3992.52
+        }
+      ],
+      "source": "pdf",
+      "file": "INV-BENCH-0012.pdf",
+      "http_status": 200,
+      "error": null,
+      "got": {
+        "invoice_id": "INV-BENCH-0012",
+        "po_number": "PO-2026-2012",
+        "vendor_id": "VEND-04",
+        "total_amount": 3992.52,
+        "tax_rate": 0.2,
+        "confidence_score": 1,
+        "line_items": [
+          {
+            "description": "Office Supplies",
+            "quantity": 2,
+            "unit_price": 1996.26,
+            "line_total": 3992.52
+          }
+        ]
+      },
+      "fields": {
+        "invoice_id": true,
+        "po_number": true,
+        "vendor_id": true,
+        "total_amount": true,
+        "tax_rate": true,
+        "line_items": true
+      },
+      "exact": true,
+      "confidence": 1
+    },
+    {
+      "invoice_id": "INV-BENCH-0013",
+      "po_number": "PO-2026-2013",
+      "vendor_id": null,
+      "total_amount": 4808.52,
+      "tax_rate": 0.12,
+      "line_items": [
+        {
+          "description": "Hardware Refresh",
+          "quantity": 3,
+          "unit_price": 1342.4,
+          "line_total": 4027.2
+        },
+        {
+          "description": "Freight Services",
+          "quantity": 1,
+          "unit_price": 781.32,
+          "line_total": 781.32
+        }
+      ],
+      "source": "pdf",
+      "file": "INV-BENCH-0013.pdf",
+      "http_status": 200,
+      "error": null,
+      "got": {
+        "invoice_id": "INV-BENCH-0013",
+        "po_number": "PO-2026-2013",
+        "vendor_id": null,
+        "total_amount": 4808.52,
+        "tax_rate": 0.12,
+        "confidence_score": 0.9,
+        "line_items": [
+          {
+            "description": "Hardware Refresh",
+            "quantity": 3,
+            "unit_price": 1342.4,
+            "line_total": 4027.2
+          },
+          {
+            "description": "Freight Services",
+            "quantity": 1,
+            "unit_price": 781.32,
+            "line_total": 781.32
+          }
+        ]
+      },
+      "fields": {
+        "invoice_id": true,
+        "po_number": true,
+        "vendor_id": true,
+        "total_amount": true,
+        "tax_rate": true,
+        "line_items": true
+      },
+      "exact": true,
+      "confidence": 0.9
+    },
+    {
+      "invoice_id": "INV-BENCH-0014",
+      "po_number": "PO-2026-2014",
+      "vendor_id": "VEND-01",
+      "total_amount": 2720.99,
+      "tax_rate": 0.05,
+      "line_items": [
+        {
+          "description": "Security Audit",
+          "quantity": 1,
+          "unit_price": 2720.99,
+          "line_total": 2720.99
+        }
+      ],
+      "source": "pdf",
+      "file": "INV-BENCH-0014.pdf",
+      "http_status": 200,
+      "error": null,
+      "got": {
+        "invoice_id": "INV-BENCH-0014",
+        "po_number": "PO-2026-2014",
+        "vendor_id": "VEND-01",
+        "total_amount": 2720.99,
+        "tax_rate": 0.05,
+        "confidence_score": 1,
+        "line_items": [
+          {
+            "description": "Security Audit",
+            "quantity": 1,
+            "unit_price": 2720.99,
+            "line_total": 2720.99
+          }
+        ]
+      },
+      "fields": {
+        "invoice_id": true,
+        "po_number": true,
+        "vendor_id": true,
+        "total_amount": true,
+        "tax_rate": true,
+        "line_items": true
+      },
+      "exact": true,
+      "confidence": 1
+    },
+    {
+      "invoice_id": "INV-BENCH-0015",
+      "po_number": "PO-2026-2015",
+      "vendor_id": "VEND-05",
+      "total_amount": 9894.92,
+      "tax_rate": 0.2,
+      "line_items": [
+        {
+          "description": "Hardware Refresh",
+          "quantity": 4,
+          "unit_price": 766.84,
+          "line_total": 3067.36
+        },
+        {
+          "description": "Freight Services",
+          "quantity": 4,
+          "unit_price": 611.71,
+          "line_total": 2446.84
+        },
+        {
+          "description": "Support Retainer",
+          "quantity": 4,
+          "unit_price": 1095.18,
+          "line_total": 4380.72
+        }
+      ],
+      "source": "pdf",
+      "file": "INV-BENCH-0015.pdf",
+      "http_status": 200,
+      "error": null,
+      "got": {
+        "invoice_id": "INV-BENCH-0015",
+        "po_number": "PO-2026-2015",
+        "vendor_id": "VEND-05",
+        "total_amount": 9894.92,
+        "tax_rate": 0.2,
+        "confidence_score": 1,
+        "line_items": [
+          {
+            "description": "Hardware Refresh",
+            "quantity": 4,
+            "unit_price": 766.84,
+            "line_total": 3067.36
+          },
+          {
+            "description": "Freight Services",
+            "quantity": 4,
+            "unit_price": 611.71,
+            "line_total": 2446.84
+          },
+          {
+            "description": "Support Retainer",
+            "quantity": 4,
+            "unit_price": 1095.18,
+            "line_total": 4380.72
+          }
+        ]
+      },
+      "fields": {
+        "invoice_id": true,
+        "po_number": true,
+        "vendor_id": true,
+        "total_amount": true,
+        "tax_rate": true,
+        "line_items": true
+      },
+      "exact": true,
+      "confidence": 1
+    },
+    {
+      "invoice_id": "INV-BENCH-0016",
+      "po_number": "PO-2026-2016",
+      "vendor_id": "VEND-03",
+      "total_amount": 3264.08,
+      "tax_rate": 0.08,
+      "line_items": [
+        {
+          "description": "Office Supplies",
+          "quantity": 2,
+          "unit_price": 1632.04,
+          "line_total": 3264.08
+        }
+      ],
+      "source": "photo",
+      "file": "INV-BENCH-0016.png",
+      "http_status": 200,
+      "error": null,
+      "got": {
+        "invoice_id": "INV-BENCH-0016",
+        "po_number": "PO-2026-2016",
+        "vendor_id": "VEND-03",
+        "total_amount": 3264.08,
+        "tax_rate": 0.08,
+        "confidence_score": 1,
+        "line_items": [
+          {
+            "description": "Office Supplies",
+            "quantity": 2,
+            "unit_price": 1632.04,
+            "line_total": 3264.08
+          }
+        ]
+      },
+      "fields": {
+        "invoice_id": true,
+        "po_number": true,
+        "vendor_id": true,
+        "total_amount": true,
+        "tax_rate": true,
+        "line_items": true
+      },
+      "exact": true,
+      "confidence": 1
+    },
+    {
+      "invoice_id": "INV-BENCH-0017",
+      "po_number": "PO-2026-2017",
+      "vendor_id": "VEND-01",
+      "total_amount": 1973.83,
+      "tax_rate": 0.2,
+      "line_items": [
+        {
+          "description": "Cloud Hosting",
+          "quantity": 1,
+          "unit_price": 1973.83,
+          "line_total": 1973.83
+        }
+      ],
+      "source": "photo",
+      "file": "INV-BENCH-0017.png",
+      "http_status": 200,
+      "error": null,
+      "got": {
+        "invoice_id": "INV-BENCH-0017",
+        "po_number": "PO-2026-2017",
+        "vendor_id": "VEND-01",
+        "total_amount": 1973.83,
+        "tax_rate": 0.2,
+        "confidence_score": 1,
+        "line_items": [
+          {
+            "description": "Cloud Hosting",
+            "quantity": 1,
+            "unit_price": 1973.83,
+            "line_total": 1973.83
+          }
+        ]
+      },
+      "fields": {
+        "invoice_id": true,
+        "po_number": true,
+        "vendor_id": true,
+        "total_amount": true,
+        "tax_rate": true,
+        "line_items": true
+      },
+      "exact": true,
+      "confidence": 1
+    },
+    {
+      "invoice_id": "INV-BENCH-0018",
+      "po_number": "PO-2026-2018",
+      "vendor_id": "VEND-04",
+      "total_amount": 3865.08,
+      "tax_rate": 0.08,
+      "line_items": [
+        {
+          "description": "Cloud Hosting",
+          "quantity": 1,
+          "unit_price": 535.68,
+          "line_total": 535.68
+        },
+        {
+          "description": "Hardware Refresh",
+          "quantity": 4,
+          "unit_price": 832.35,
+          "line_total": 3329.4
+        }
+      ],
+      "source": "photo",
+      "file": "INV-BENCH-0018.png",
+      "http_status": 200,
+      "error": null,
+      "got": {
+        "invoice_id": "INV-BENCH-0018",
+        "po_number": "PO-2026-2018",
+        "vendor_id": "VEND-04",
+        "total_amount": 3865.08,
+        "tax_rate": 0.08,
+        "confidence_score": 1,
+        "line_items": [
+          {
+            "description": "Cloud Hosting",
+            "quantity": 1,
+            "unit_price": 535.68,
+            "line_total": 535.68
+          },
+          {
+            "description": "Hardware Refresh",
+            "quantity": 4,
+            "unit_price": 832.35,
+            "line_total": 3329.4
+          }
+        ]
+      },
+      "fields": {
+        "invoice_id": true,
+        "po_number": true,
+        "vendor_id": true,
+        "total_amount": true,
+        "tax_rate": true,
+        "line_items": true
+      },
+      "exact": true,
+      "confidence": 1
+    },
+    {
+      "invoice_id": "INV-BENCH-0019",
+      "po_number": "PO-2026-2019",
+      "vendor_id": "VEND-05",
+      "total_amount": 2076.66,
+      "tax_rate": 0.08,
+      "line_items": [
+        {
+          "description": "Cloud Hosting",
+          "quantity": 3,
+          "unit_price": 692.22,
+          "line_total": 2076.66
+        }
+      ],
+      "source": "photo",
+      "file": "INV-BENCH-0019.png",
+      "http_status": 200,
+      "error": null,
+      "got": {
+        "invoice_id": "INV-BENCH-0019",
+        "po_number": "PO-2026-2019",
+        "vendor_id": "VEND-05",
+        "total_amount": 2076.66,
+        "tax_rate": 0.08,
+        "confidence_score": 1,
+        "line_items": [
+          {
+            "description": "Cloud Hosting",
+            "quantity": 3,
+            "unit_price": 692.22,
+            "line_total": 2076.66
+          }
+        ]
+      },
+      "fields": {
+        "invoice_id": true,
+        "po_number": true,
+        "vendor_id": true,
+        "total_amount": true,
+        "tax_rate": true,
+        "line_items": true
+      },
+      "exact": true,
+      "confidence": 1
+    },
+    {
+      "invoice_id": "INV-BENCH-0020",
+      "po_number": "PO-2026-2020",
+      "vendor_id": "VEND-03",
+      "total_amount": 9522.22,
+      "tax_rate": 0.05,
+      "line_items": [
+        {
+          "description": "Office Supplies",
+          "quantity": 4,
+          "unit_price": 1533.41,
+          "line_total": 6133.64
+        },
+        {
+          "description": "Freight Services",
+          "quantity": 1,
+          "unit_price": 2884.3,
+          "line_total": 2884.3
+        },
+        {
+          "description": "Freight Services",
+          "quantity": 2,
+          "unit_price": 252.14,
+          "line_total": 504.28
+        }
+      ],
+      "source": "photo",
+      "file": "INV-BENCH-0020.png",
+      "http_status": 200,
+      "error": null,
+      "got": {
+        "invoice_id": "INV-BENCH-0020",
+        "po_number": "PO-2026-2020",
+        "vendor_id": "VEND-03",
+        "total_amount": 9522.22,
+        "tax_rate": 0.05,
+        "confidence_score": 1,
+        "line_items": [
+          {
+            "description": "Office Supplies",
+            "quantity": 4,
+            "unit_price": 1533.41,
+            "line_total": 6133.64
+          },
+          {
+            "description": "Freight Services",
+            "quantity": 1,
+            "unit_price": 2884.3,
+            "line_total": 2884.3
+          },
+          {
+            "description": "Freight Services",
+            "quantity": 2,
+            "unit_price": 252.14,
+            "line_total": 504.28
+          }
+        ]
+      },
+      "fields": {
+        "invoice_id": true,
+        "po_number": true,
+        "vendor_id": true,
+        "total_amount": true,
+        "tax_rate": true,
+        "line_items": true
+      },
+      "exact": true,
+      "confidence": 1
+    },
+    {
+      "invoice_id": "INV-BENCH-0021",
+      "po_number": "PO-2026-2021",
+      "vendor_id": "VEND-01",
+      "total_amount": 14747.48,
+      "tax_rate": 0.18,
+      "line_items": [
+        {
+          "description": "Data Analytics",
+          "quantity": 3,
+          "unit_price": 2807.38,
+          "line_total": 8422.14
+        },
+        {
+          "description": "Support Retainer",
+          "quantity": 3,
+          "unit_price": 754.12,
+          "line_total": 2262.36
+        },
+        {
+          "description": "Media Production",
+          "quantity": 2,
+          "unit_price": 2031.49,
+          "line_total": 4062.98
+        }
+      ],
+      "source": "photo",
+      "file": "INV-BENCH-0021.png",
+      "http_status": 200,
+      "error": null,
+      "got": {
+        "invoice_id": "INV-BENCH-0021",
+        "po_number": "PO-2026-2021",
+        "vendor_id": "VEND-01",
+        "total_amount": 14747.48,
+        "tax_rate": 0.18,
+        "confidence_score": 1,
+        "line_items": [
+          {
+            "description": "Data Analytics",
+            "quantity": 3,
+            "unit_price": 2807.38,
+            "line_total": 8422.14
+          },
+          {
+            "description": "Support Retainer",
+            "quantity": 3,
+            "unit_price": 754.12,
+            "line_total": 2262.36
+          },
+          {
+            "description": "Media Production",
+            "quantity": 2,
+            "unit_price": 2031.49,
+            "line_total": 4062.98
+          }
+        ]
+      },
+      "fields": {
+        "invoice_id": true,
+        "po_number": true,
+        "vendor_id": true,
+        "total_amount": true,
+        "tax_rate": true,
+        "line_items": true
+      },
+      "exact": true,
+      "confidence": 1
+    },
+    {
+      "invoice_id": "INV-BENCH-0022",
+      "po_number": null,
+      "vendor_id": "VEND-01",
+      "total_amount": 7886.44,
+      "tax_rate": 0.2,
+      "line_items": [
+        {
+          "description": "Freight Services",
+          "quantity": 2,
+          "unit_price": 2803.12,
+          "line_total": 5606.24
+        },
+        {
+          "description": "Office Supplies",
+          "quantity": 2,
+          "unit_price": 1140.1,
+          "line_total": 2280.2
+        }
+      ],
+      "source": "photo",
+      "file": "INV-BENCH-0022.png",
+      "http_status": 200,
+      "error": null,
+      "got": {
+        "invoice_id": "INV-BENCH-0022",
+        "po_number": null,
+        "vendor_id": "VEND-01",
+        "total_amount": 7886.44,
+        "tax_rate": 0.2,
+        "confidence_score": 0.95,
+        "line_items": [
+          {
+            "description": "Freight Services",
+            "quantity": 2,
+            "unit_price": 2803.12,
+            "line_total": 5606.24
+          },
+          {
+            "description": "Office Supplies",
+            "quantity": 2,
+            "unit_price": 1140.1,
+            "line_total": 2280.2
+          }
+        ]
+      },
+      "fields": {
+        "invoice_id": true,
+        "po_number": true,
+        "vendor_id": true,
+        "total_amount": true,
+        "tax_rate": true,
+        "line_items": true
+      },
+      "exact": true,
+      "confidence": 0.95
+    },
+    {
+      "invoice_id": "INV-BENCH-0023",
+      "po_number": "PO-2026-2023",
+      "vendor_id": "VEND-05",
+      "total_amount": 1171.53,
+      "tax_rate": 0.05,
+      "line_items": [
+        {
+          "description": "Freight Services",
+          "quantity": 3,
+          "unit_price": 390.51,
+          "line_total": 1171.53
+        }
+      ],
+      "source": "photo",
+      "file": "INV-BENCH-0023.png",
+      "http_status": 200,
+      "error": null,
+      "got": {
+        "invoice_id": "INV-BENCH-0023",
+        "po_number": "PO-2026-2023",
+        "vendor_id": "VEND-05",
+        "total_amount": 1171.53,
+        "tax_rate": 0.05,
+        "confidence_score": 1,
+        "line_items": [
+          {
+            "description": "Freight Services",
+            "quantity": 3,
+            "unit_price": 390.51,
+            "line_total": 1171.53
+          }
+        ]
+      },
+      "fields": {
+        "invoice_id": true,
+        "po_number": true,
+        "vendor_id": true,
+        "total_amount": true,
+        "tax_rate": true,
+        "line_items": true
+      },
+      "exact": true,
+      "confidence": 1
+    },
+    {
+      "invoice_id": "INV-BENCH-0024",
+      "po_number": "PO-2026-2024",
+      "vendor_id": "VEND-05",
+      "total_amount": 4622.88,
+      "tax_rate": 0.12,
+      "line_items": [
+        {
+          "description": "Media Production",
+          "quantity": 3,
+          "unit_price": 1540.96,
+          "line_total": 4622.88
+        }
+      ],
+      "source": "photo",
+      "file": "INV-BENCH-0024.png",
+      "http_status": 200,
+      "error": null,
+      "got": {
+        "invoice_id": "INV-BENCH-0024",
+        "po_number": "PO-2026-2024",
+        "vendor_id": "VEND-05",
+        "total_amount": 4622.88,
+        "tax_rate": 0.12,
+        "confidence_score": 1,
+        "line_items": [
+          {
+            "description": "Media Production",
+            "quantity": 3,
+            "unit_price": 1540.96,
+            "line_total": 4622.88
+          }
+        ]
+      },
+      "fields": {
+        "invoice_id": true,
+        "po_number": true,
+        "vendor_id": true,
+        "total_amount": true,
+        "tax_rate": true,
+        "line_items": true
+      },
+      "exact": true,
+      "confidence": 1
+    },
+    {
+      "invoice_id": "INV-BENCH-0025",
+      "po_number": "PO-2026-2025",
+      "vendor_id": "VEND-03",
+      "total_amount": 8332.22,
+      "tax_rate": 0.05,
+      "line_items": [
+        {
+          "description": "Media Production",
+          "quantity": 2,
+          "unit_price": 1929.48,
+          "line_total": 3858.96
+        },
+        {
+          "description": "Support Retainer",
+          "quantity": 2,
+          "unit_price": 2236.63,
+          "line_total": 4473.26
+        }
+      ],
+      "source": "photo",
+      "file": "INV-BENCH-0025.png",
+      "http_status": 200,
+      "error": null,
+      "got": {
+        "invoice_id": "INV-BENCH-0025",
+        "po_number": "PO-2026-2025",
+        "vendor_id": "VEND-03",
+        "total_amount": 8332.22,
+        "tax_rate": 0.05,
+        "confidence_score": 1,
+        "line_items": [
+          {
+            "description": "Media Production",
+            "quantity": 2,
+            "unit_price": 1929.48,
+            "line_total": 3858.96
+          },
+          {
+            "description": "Support Retainer",
+            "quantity": 2,
+            "unit_price": 2236.63,
+            "line_total": 4473.26
+          }
+        ]
+      },
+      "fields": {
+        "invoice_id": true,
+        "po_number": true,
+        "vendor_id": true,
+        "total_amount": true,
+        "tax_rate": true,
+        "line_items": true
+      },
+      "exact": true,
+      "confidence": 1
+    },
+    {
+      "invoice_id": "INV-BENCH-0026",
+      "po_number": "PO-2026-2026",
+      "vendor_id": null,
+      "total_amount": 959.36,
+      "tax_rate": 0.18,
+      "line_items": [
+        {
+          "description": "Cloud Hosting",
+          "quantity": 1,
+          "unit_price": 959.36,
+          "line_total": 959.36
+        }
+      ],
+      "source": "photo",
+      "file": "INV-BENCH-0026.png",
+      "http_status": 200,
+      "error": null,
+      "got": {
+        "invoice_id": "INV-BENCH-0026",
+        "po_number": "PO-2026-2026",
+        "vendor_id": null,
+        "total_amount": 959.36,
+        "tax_rate": 0.18,
+        "confidence_score": 0.9,
+        "line_items": [
+          {
+            "description": "Cloud Hosting",
+            "quantity": 1,
+            "unit_price": 959.36,
+            "line_total": 959.36
+          }
+        ]
+      },
+      "fields": {
+        "invoice_id": true,
+        "po_number": true,
+        "vendor_id": true,
+        "total_amount": true,
+        "tax_rate": true,
+        "line_items": true
+      },
+      "exact": true,
+      "confidence": 0.9
+    },
+    {
+      "invoice_id": "INV-BENCH-0027",
+      "po_number": "PO-2026-2027",
+      "vendor_id": "VEND-02",
+      "total_amount": 16892.46,
+      "tax_rate": 0.05,
+      "line_items": [
+        {
+          "description": "Office Supplies",
+          "quantity": 4,
+          "unit_price": 2922.82,
+          "line_total": 11691.28
+        },
+        {
+          "description": "Office Supplies",
+          "quantity": 2,
+          "unit_price": 2600.59,
+          "line_total": 5201.18
+        }
+      ],
+      "source": "photo",
+      "file": "INV-BENCH-0027.png",
+      "http_status": 200,
+      "error": null,
+      "got": {
+        "invoice_id": "INV-BENCH-0027",
+        "po_number": "PO-2026-2027",
+        "vendor_id": "VEND-02",
+        "total_amount": 16892.46,
+        "tax_rate": 0.05,
+        "confidence_score": 1,
+        "line_items": [
+          {
+            "description": "Office Supplies",
+            "quantity": 4,
+            "unit_price": 2922.82,
+            "line_total": 11691.28
+          },
+          {
+            "description": "Office Supplies",
+            "quantity": 2,
+            "unit_price": 2600.59,
+            "line_total": 5201.18
+          }
+        ]
+      },
+      "fields": {
+        "invoice_id": true,
+        "po_number": true,
+        "vendor_id": true,
+        "total_amount": true,
+        "tax_rate": true,
+        "line_items": true
+      },
+      "exact": true,
+      "confidence": 1
+    },
+    {
+      "invoice_id": "INV-BENCH-0028",
+      "po_number": "PO-2026-2028",
+      "vendor_id": "VEND-02",
+      "total_amount": 6854.15,
+      "tax_rate": 0.08,
+      "line_items": [
+        {
+          "description": "Cloud Hosting",
+          "quantity": 1,
+          "unit_price": 1178.5,
+          "line_total": 1178.5
+        },
+        {
+          "description": "Hardware Refresh",
+          "quantity": 4,
+          "unit_price": 706.18,
+          "line_total": 2824.72
+        },
+        {
+          "description": "Data Analytics",
+          "quantity": 3,
+          "unit_price": 950.31,
+          "line_total": 2850.93
+        }
+      ],
+      "source": "photo",
+      "file": "INV-BENCH-0028.png",
+      "http_status": 200,
+      "error": null,
+      "got": {
+        "invoice_id": "INV-BENCH-0028",
+        "po_number": "PO-2026-2028",
+        "vendor_id": "VEND-02",
+        "total_amount": 6854.15,
+        "tax_rate": 0.08,
+        "confidence_score": 1,
+        "line_items": [
+          {
+            "description": "Cloud Hosting",
+            "quantity": 1,
+            "unit_price": 1178.5,
+            "line_total": 1178.5
+          },
+          {
+            "description": "Hardware Refresh",
+            "quantity": 4,
+            "unit_price": 706.18,
+            "line_total": 2824.72
+          },
+          {
+            "description": "Data Analytics",
+            "quantity": 3,
+            "unit_price": 950.31,
+            "line_total": 2850.93
+          }
+        ]
+      },
+      "fields": {
+        "invoice_id": true,
+        "po_number": true,
+        "vendor_id": true,
+        "total_amount": true,
+        "tax_rate": true,
+        "line_items": true
+      },
+      "exact": true,
+      "confidence": 1
+    },
+    {
+      "invoice_id": "INV-BENCH-0029",
+      "po_number": "PO-2026-2029",
+      "vendor_id": "VEND-03",
+      "total_amount": 10192.59,
+      "tax_rate": 0.2,
+      "line_items": [
+        {
+          "description": "Freight Services",
+          "quantity": 3,
+          "unit_price": 2820.75,
+          "line_total": 8462.25
+        },
+        {
+          "description": "Media Production",
+          "quantity": 3,
+          "unit_price": 576.78,
+          "line_total": 1730.34
+        }
+      ],
+      "source": "photo",
+      "file": "INV-BENCH-0029.png",
+      "http_status": 200,
+      "error": null,
+      "got": {
+        "invoice_id": "INV-BENCH-0029",
+        "po_number": "PO-2026-2029",
+        "vendor_id": "VEND-03",
+        "total_amount": 10192.59,
+        "tax_rate": 0.2,
+        "confidence_score": 1,
+        "line_items": [
+          {
+            "description": "Freight Services",
+            "quantity": 3,
+            "unit_price": 2820.75,
+            "line_total": 8462.25
+          },
+          {
+            "description": "Media Production",
+            "quantity": 3,
+            "unit_price": 576.78,
+            "line_total": 1730.34
+          }
+        ]
+      },
+      "fields": {
+        "invoice_id": true,
+        "po_number": true,
+        "vendor_id": true,
+        "total_amount": true,
+        "tax_rate": true,
+        "line_items": true
+      },
+      "exact": true,
+      "confidence": 1
+    },
+    {
+      "invoice_id": "INV-BENCH-0030",
+      "po_number": "PO-2026-2030",
+      "vendor_id": "VEND-05",
+      "total_amount": 7153.62,
+      "tax_rate": 0.18,
+      "line_items": [
+        {
+          "description": "Support Retainer",
+          "quantity": 2,
+          "unit_price": 801.43,
+          "line_total": 1602.86
+        },
+        {
+          "description": "Data Analytics",
+          "quantity": 1,
+          "unit_price": 1583.77,
+          "line_total": 1583.77
+        },
+        {
+          "description": "Security Audit",
+          "quantity": 3,
+          "unit_price": 1322.33,
+          "line_total": 3966.99
+        }
+      ],
+      "source": "photo",
+      "file": "INV-BENCH-0030.png",
+      "http_status": 200,
+      "error": null,
+      "got": {
+        "invoice_id": "INV-BENCH-0030",
+        "po_number": "PO-2026-2030",
+        "vendor_id": "VEND-05",
+        "total_amount": 7153.62,
+        "tax_rate": 0.18,
+        "confidence_score": 1,
+        "line_items": [
+          {
+            "description": "Support Retainer",
+            "quantity": 2,
+            "unit_price": 801.43,
+            "line_total": 1602.86
+          },
+          {
+            "description": "Data Analytics",
+            "quantity": 1,
+            "unit_price": 1583.77,
+            "line_total": 1583.77
+          },
+          {
+            "description": "Security Audit",
+            "quantity": 3,
+            "unit_price": 1322.33,
+            "line_total": 3966.99
+          }
+        ]
+      },
+      "fields": {
+        "invoice_id": true,
+        "po_number": true,
+        "vendor_id": true,
+        "total_amount": true,
+        "tax_rate": true,
+        "line_items": true
+      },
+      "exact": true,
+      "confidence": 1
+    }
+  ]
+}
