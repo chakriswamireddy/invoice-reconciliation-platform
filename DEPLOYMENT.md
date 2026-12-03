@@ -9,23 +9,20 @@ Neon stores the finance records and n8n execution state. A Docker volume on the
 host stores uploaded PDFs. The workflow's existing cache runs inside Compose.
 Render Free can take about a minute to wake after idle time.
 
-1. In Neon, create `finance_ops` and `n8n` databases on your chosen branch.
-   With the finance database owner and a direct Neon connection, apply SQL
-   scripts `db/01_*` through `db/07_*` in order using the psql loop below.
-   Use the Neon owner connection URL for `finance_ops` in place of the Render
-   URL. The scripts create `console_api` and `n8n_finance_worker`.
-2. On the Docker host, copy `.env.example` to `.env`. Set
-   `NEON_CONSOLE_DATABASE_URL` to the `console_api` connection URL for
-   `finance_ops`, with TLS enabled. Set `NEON_N8N_HOST`, `NEON_N8N_USER`,
-   and `NEON_N8N_PASSWORD` to the direct Neon endpoint and database owner for
-   `n8n`. Set the console and webhook secrets. Set `CONSOLE_ALLOWED_ORIGINS` to the
-   Vercel production origin, and set `SOURCE_SIGNING_KEY` to a stable,
-   random value. Set `WEBHOOK_URL` to the n8n public HTTPS origin with a
-   trailing slash. Keep the n8n encryption key stable.
+1. Run `bash scripts/setup_neon.sh <direct-neon-hostname> <owner-role>`.
+   Enter your Neon owner password when prompted. The script creates
+   `finance_ops` and `n8n`, applies the finance migrations, tests the runtime
+   roles, and saves their credentials and the signing key in `.env.neon`.
+2. On the Docker host, copy `.env.example` to `.env` if needed. Set the
+   console and webhook secrets. Set `CONSOLE_ALLOWED_ORIGINS` to the Vercel
+   production origin. Set `WEBHOOK_URL` to the n8n public HTTPS origin with
+   a trailing slash. Keep the n8n encryption key stable.
 3. On Docker Compose 2.24.4 or newer, start the stack:
 
    ```bash
-   docker compose -f docker-compose.yml -f docker-compose.hosted.yml up -d --build
+   hosted=(docker compose --env-file .env --env-file .env.neon \
+     -f docker-compose.yml -f docker-compose.hosted.yml)
+   "${hosted[@]}" up -d --build
    ```
 
    Forward the public API hostname to `127.0.0.1:3210` using your HTTPS
@@ -36,15 +33,16 @@ Render Free can take about a minute to wake after idle time.
    existing workflow, so use the UI to review updates on an existing instance.
 
    ```bash
-   docker compose -f docker-compose.yml -f docker-compose.hosted.yml stop n8n
-   docker compose -f docker-compose.yml -f docker-compose.hosted.yml run --rm --no-deps \
+   "${hosted[@]}" stop n8n
+   "${hosted[@]}" run --rm --no-deps \
      --entrypoint n8n n8n import:workflow --separate --input=/opt/invoice-workflows
-   docker compose -f docker-compose.yml -f docker-compose.hosted.yml up -d n8n
+   "${hosted[@]}" up -d n8n
    ```
 
    Follow [the n8n wiring steps below](#wire-n8n) using the direct Neon
-   finance DB hostname with TLS, `redis:6379` as the internal cache endpoint, and the passwords in
-   `.env`. Use the same `INGEST_WEBHOOK_SECRET` for the n8n header credential.
+   finance DB hostname with TLS and `FINANCE_DB_PASSWORD` from `.env.neon`.
+   Use `redis:6379` as the internal cache endpoint and the Redis password
+   from `.env`. Use the same `INGEST_WEBHOOK_SECRET` for the n8n header credential.
 5. In Render, manually create **one Free Web Service** from this repository
    with the Docker runtime and **Dockerfile Path** `./render-relay.Dockerfile`.
    Set `API_UPSTREAM` to the Docker host's public API HTTPS origin
