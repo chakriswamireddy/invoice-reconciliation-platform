@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 const EDITABLE_FIELDS = ['invoice_id', 'po_number', 'vendor_id', 'total_amount', 'tax_rate'];
 const FILTERS = ['flagged', 'approved', 'paid', 'failed', 'rejected', 'matched', 'received', 'all'];
+const STATE_LABEL = { flagged: 'Needs review', all: 'All invoices' };
 const ROLE_LABEL = {
   admin: 'Administrator',
   reviewer: 'Reviewer',
@@ -84,6 +85,12 @@ export default function App() {
   const [role, setRole] = useState(null);
   const [view, setView] = useState('review');
   const [queue, setQueue] = useState([]);
+  const [queueStatus, setQueueStatus] = useState('loading');
+  const [queueError, setQueueError] = useState('');
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailOpen, setDetailOpen] = useState(false);
+  const queueRequest = useRef(0);
+  const workspaceRef = useRef(null);
   const [filter, setFilter] = useState('flagged');
   const [selectedKey, setSelectedKey] = useState(null);
   const [detail, setDetail] = useState(null);
@@ -97,10 +104,11 @@ export default function App() {
   const [notice, setNotice] = useState('');
 
   function signOut() {
+    queueRequest.current += 1;
     localStorage.removeItem('recon_token');
     setToken(''); setRole(null); setProfile(null); setQueue([]); setSelectedKey(null); setDetail(null);
     setPdfUrl(null); setPdfError(''); setNotice(''); setError(''); setView('review');
-    setUsername(''); setPassword('');
+    setUsername(''); setPassword(''); setDetailOpen(false); setQueueStatus('loading');
   }
 
   useEffect(() => {
@@ -132,13 +140,22 @@ export default function App() {
 
   const loadQueue = useCallback(async (state = filter) => {
     if (!token) return;
+    const request = ++queueRequest.current;
+    setQueueStatus('loading');
+    setQueueError('');
     try {
       const query = state === 'all' ? '' : state;
       const data = await api(`/api/queue?state=${encodeURIComponent(query)}`, { token });
+      if (request !== queueRequest.current) return;
       setQueue(data.items || []);
+      setQueueStatus('ready');
     } catch (err) {
+      if (request !== queueRequest.current) return;
       if (err.status === 401) signOut();
-      else setError(err.message);
+      else {
+        setQueueError(err.message);
+        setQueueStatus('error');
+      }
     }
   }, [token, filter]);
 
@@ -163,7 +180,8 @@ export default function App() {
 
   const loadInvoice = useCallback(async (key) => {
     if (!token || !key) return;
-    setBusy(true); setError(''); setNotice('');
+    setDetailLoading(true);
+    setError('');
     try {
       const data = await api(`/api/invoices/${key}`, { token });
       setDetail(data);
@@ -175,7 +193,7 @@ export default function App() {
       if (err.status === 401) signOut();
       else setError(err.message);
     } finally {
-      setBusy(false);
+      setDetailLoading(false);
     }
   }, [token]);
 
@@ -192,8 +210,9 @@ export default function App() {
         });
         if (!res.ok) throw new Error(res.status === 404 ? 'No source document is stored for this invoice.' : 'Could not load the source document.');
         const blob = await res.blob();
+        if (cancelled) return;
         objectUrl = URL.createObjectURL(blob);
-        if (!cancelled) setPdfUrl(objectUrl);
+        setPdfUrl(objectUrl);
       } catch (err) {
         if (!cancelled) setPdfError(err.message);
       }
@@ -220,8 +239,10 @@ export default function App() {
         method: 'POST',
         body: { fields, reason, reviewer: reviewer.trim() || undefined },
       });
-      setNotice(describeSettlement(data));
       await loadInvoice(selectedKey);
+      const message = describeSettlement(data);
+      if (data.settlement?.outcome === 'blocked' || data.settlement?.http_status === 0) setError(message);
+      else setNotice(message);
       await loadQueue(filter);
     } catch (err) {
       if (err.status === 401) signOut();
@@ -286,101 +307,130 @@ export default function App() {
 
   return (
     <div className="app-shell">
-      <header className="topbar">
-        <div className="brand">
-          <span className="brand-mark small">IR</span>
-          <div>
-            <strong>Invoice Review</strong>
-            <span className="muted">n8n · PostgreSQL · Slack</span>
-          </div>
+      <header className="workspace-header">
+        <div className="workspace-brand">
+          <span className="workspace-mark" aria-hidden="true">IR</span>
+          <strong>Invoice Operations</strong>
         </div>
-        <div className="topbar-actions">
-          {role === 'admin' && (
-            <div className="view-switch">
-              <button
-                className={`ghost ${view === 'review' ? 'active-view' : ''}`}
-                onClick={() => setView('review')}
-              >
-                Review queue
-              </button>
-              <button
-                className={`ghost ${view === 'upload' ? 'active-view' : ''}`}
-                onClick={() => setView('upload')}
-              >
-                Upload invoice
-              </button>
-            </div>
+        <nav className="workspace-nav" aria-label="Workspace">
+          {role !== 'uploader' && (
+            <button aria-current={view === 'review' ? 'page' : undefined} onClick={() => setView('review')}>
+              Review queue
+            </button>
           )}
-          <span className="role-pill">{profile?.display_name || ROLE_LABEL[role] || role}</span>
-          {view === 'review' && <button className="ghost" onClick={() => loadQueue(filter)} disabled={busy}>Refresh</button>}
+          {role !== 'reviewer' && (
+            <button aria-current={view === 'upload' ? 'page' : undefined} onClick={() => setView('upload')}>
+              Upload invoice
+            </button>
+          )}
+        </nav>
+        <div className="workspace-account">
+          <span>{profile?.display_name || ROLE_LABEL[role] || role}</span>
           <button className="ghost" onClick={signOut}>Sign out</button>
         </div>
       </header>
 
-      {error && <div className="banner error">{error}</div>}
-      {notice && <div className="banner notice">{notice}</div>}
-
       {view === 'upload' ? (
         <UploadInvoice token={token} />
       ) : (
-      <div className="workspace">
-        <aside className="sidebar">
-          <div className="filters">
-            {FILTERS.map((state) => (
-              <button
-                key={state}
-                className={`filter ${filter === state ? 'active' : ''}`}
-                onClick={() => setFilter(state)}
-              >
-                {state}
-              </button>
-            ))}
+        <main ref={workspaceRef} className={`review-workspace ${detailOpen ? 'is-detail-open' : ''}`}>
+          <div className="review-heading">
+            <div>
+              <h1>Review queue</h1>
+              <p>Compare invoices with purchase orders and resolve exceptions.</p>
+            </div>
+            <button className="ghost" onClick={() => loadQueue()} disabled={queueStatus === 'loading' || busy}>Refresh</button>
           </div>
-          <div className="queue-count">{queue.length} invoice{queue.length === 1 ? '' : 's'}</div>
-          <div className="queue">
-            {queue.map((item) => (
-              <button
-                key={item.idempotency_key}
-                className={`queue-item ${selectedKey === item.idempotency_key ? 'selected' : ''}`}
-                onClick={() => loadInvoice(item.idempotency_key)}
-              >
-                <div className="queue-row">
-                  <strong>{item.invoice_id}</strong>
-                  <span className={stateClass(item.latest_state)}>{item.latest_state}</span>
-                </div>
-                <div className="queue-row muted">
-                  <span>{item.vendor_id}</span>
-                  <span>${formatAmount(item.total_amount)}</span>
-                </div>
-                <div className="queue-row muted small">
-                  <span>{formatDate(item.updated_at)}</span>
-                  {Number(item.correction_count) > 0 && <span>{item.correction_count} correction(s)</span>}
-                </div>
-              </button>
-            ))}
-            {!queue.length && <div className="empty">No invoices in this view.</div>}
-          </div>
-        </aside>
+          <div className="review-layout">
+            <aside className="review-queue" aria-label="Invoice queue">
+              <div className="queue-header">
+                <label htmlFor="invoice-filter">Status</label>
+                <select id="invoice-filter" value={filter} disabled={busy} onChange={event => {
+                  setFilter(event.target.value);
+                  setNotice('');
+                }}>
+                  {FILTERS.map(state => (
+                    <option key={state} value={state}>{STATE_LABEL[state] || state[0].toUpperCase() + state.slice(1)}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="queue-list" aria-busy={queueStatus === 'loading'}>
+                {queueStatus === 'loading' && <p className="review-state" role="status">Loading invoices…</p>}
+                {queueStatus === 'error' && (
+                  <div className="review-state" role="alert">
+                    <strong>Couldn’t load invoices</strong>
+                    <p>{queueError}</p>
+                    <button className="ghost" onClick={() => loadQueue()}>Try again</button>
+                  </div>
+                )}
+                {queueStatus === 'ready' && (
+                  <>
+                    <p className="queue-total">{queue.length} invoice{queue.length === 1 ? '' : 's'}</p>
+                    {queue.length ? queue.map(item => (
+                      <button
+                        key={item.idempotency_key}
+                        className="review-item"
+                        aria-pressed={selectedKey === item.idempotency_key}
+                        disabled={busy || detailLoading}
+                        onClick={() => {
+                          setDetail(null);
+                          setSelectedKey(item.idempotency_key);
+                          setNotice('');
+                          setDetailOpen(true);
+                          workspaceRef.current.scrollTop = 0;
+                          loadInvoice(item.idempotency_key);
+                        }}
+                      >
+                        <span className="review-item-top">
+                          <strong>{item.invoice_id}</strong>
+                          <span className={stateClass(item.latest_state)}>{STATE_LABEL[item.latest_state] || item.latest_state}</span>
+                        </span>
+                        <span className="review-item-meta">
+                          <span>{item.vendor_id}</span>
+                          <strong>{item.total_amount == null ? '—' : `$${formatAmount(item.total_amount)}`}</strong>
+                        </span>
+                        <span className="small muted">{formatDate(item.updated_at)}</span>
+                      </button>
+                    )) : <p className="review-state">No invoices match this status.</p>}
+                  </>
+                )}
+              </div>
+            </aside>
 
-        <main className="detail">
-          {!detail && <div className="empty large">Select an invoice to review.</div>}
-          {detail && (
-            <InvoiceDetail
-              detail={detail}
-              pdfUrl={pdfUrl}
-              pdfError={pdfError}
-              form={form}
-              setForm={setForm}
-              reason={reason}
-              setReason={setReason}
-              reviewer={reviewer}
-              setReviewer={setReviewer}
-              onSubmit={submitCorrection}
-              busy={busy}
-            />
-          )}
+            <section className="review-detail" aria-label="Invoice details">
+              <button className="ghost queue-back" onClick={() => setDetailOpen(false)}>← Back to queue</button>
+              {error && <div className="banner error" role="alert">{error}</div>}
+              {notice && <div className="banner notice" role="status">{notice}</div>}
+              {detailLoading && !detail && <p className="review-state" role="status">Loading invoice…</p>}
+              {!detail && !detailLoading && !error && (
+                <div className="review-placeholder">
+                  <h2>Select an invoice</h2>
+                  <p>Open a record from the queue to see its source document, matching results, and audit history.</p>
+                </div>
+              )}
+              {!detail && !detailLoading && error && selectedKey && (
+                <div className="review-state">
+                  <button className="ghost" onClick={() => loadInvoice(selectedKey)}>Retry invoice</button>
+                </div>
+              )}
+              {detail && (
+                <InvoiceDetail
+                  detail={detail}
+                  pdfUrl={pdfUrl}
+                  pdfError={pdfError}
+                  form={form}
+                  setForm={setForm}
+                  reason={reason}
+                  setReason={setReason}
+                  reviewer={reviewer}
+                  setReviewer={setReviewer}
+                  onSubmit={submitCorrection}
+                  busy={busy || detailLoading}
+                />
+              )}
+            </section>
+          </div>
         </main>
-      </div>
       )}
     </div>
   );
@@ -507,7 +557,7 @@ function InvoiceDetail({ detail, pdfUrl, pdfError, form, setForm, reason, setRea
           <div className="eyebrow">Invoice</div>
           <h2>{invoice.invoice_id}</h2>
           <div className="detail-meta">
-            <span className={stateClass(invoice.current_state)}>{invoice.current_state}</span>
+            <span className={stateClass(invoice.current_state)}>{STATE_LABEL[invoice.current_state] || invoice.current_state}</span>
             <span className="muted">{invoice.vendor_id}</span>
             <span className="muted">PO {invoice.po_number || '—'}</span>
             <span className="amount">${formatAmount(invoice.total_amount)}</span>
@@ -523,7 +573,7 @@ function InvoiceDetail({ detail, pdfUrl, pdfError, form, setForm, reason, setRea
         <section className="panel source-panel">
           <div className="panel-head">
             <h3>Source document</h3>
-            {invoice.source_url && <span className="muted small">PDF</span>}
+            {pdfUrl && <a href={pdfUrl} target="_blank" rel="noreferrer">Open PDF</a>}
           </div>
           {!invoice.source_url && <div className="empty">No source document is stored for this invoice.</div>}
           {invoice.source_url && pdfUrl && <iframe className="pdf-frame" title="Invoice source document" src={pdfUrl} />}
@@ -552,7 +602,7 @@ function InvoiceDetail({ detail, pdfUrl, pdfError, form, setForm, reason, setRea
               </div>
               <label className="field">
                 <span>Reason for correction</span>
-                <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={3} placeholder="What was wrong and how was it verified against the source?" />
+                <textarea value={reason} onChange={(e) => setReason(e.target.value)} required minLength={3} rows={3} placeholder="What was wrong and how was it verified against the source?" />
               </label>
               <label className="field">
                 <span>Reviewer</span>
