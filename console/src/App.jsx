@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { demoFetch, demoRoles as publicDemoRoles, demoToken } from './demo.js';
+import PurchaseOrders from './PurchaseOrders.jsx';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
 const demoSelection = new URLSearchParams(window.location.search).get('demo');
@@ -341,6 +342,11 @@ export default function App() {
               Upload invoice
             </button>
           )}
+          {role === 'admin' && (
+            <button aria-current={view === 'purchase-orders' ? 'page' : undefined} onClick={() => setView('purchase-orders')}>
+              Purchase orders
+            </button>
+          )}
         </nav>
         <div className="workspace-account">
           <span>{profile?.display_name || ROLE_LABEL[role] || role}</span>
@@ -348,7 +354,9 @@ export default function App() {
         </div>
       </header>
 
-      {view === 'upload' ? (
+      {view === 'purchase-orders' && role === 'admin' ? (
+        <PurchaseOrders api={api} token={token} />
+      ) : view === 'upload' ? (
         <UploadInvoice token={token} />
       ) : (
         <main ref={workspaceRef} className="review-workspace">

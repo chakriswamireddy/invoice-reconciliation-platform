@@ -72,7 +72,7 @@ SQL
 
   cat db/01_schema.sql
   # The first migration connects to finance_ops. Keep that connection open.
-  for migration in db/0[2-8]_*.sql; do
+  for migration in db/0[2-9]_*.sql; do
     sed '/^\\c finance_ops[[:space:]]*$/d' "$migration"
   done
 } | psql -X -v ON_ERROR_STOP=1 -d neondb -f -

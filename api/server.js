@@ -91,7 +91,7 @@ app.use('/api', (req, res, next) => {
   }
   res.set('Access-Control-Allow-Origin', origin);
   if (req.method !== 'OPTIONS') return next();
-  res.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.set('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
   res.set('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Vendor-Id, X-Invoice-Id');
   return res.sendStatus(204);
 });
@@ -238,6 +238,75 @@ app.get('/api/me', auth(), (req, res) => res.json({
   role: req.role,
   username: req.user.username,
   display_name: req.user.display_name,
+}));
+
+function purchaseOrderFields(body) {
+  function requiredText(key, max) {
+    const value = typeof body?.[key] === 'string' ? body[key].trim() : '';
+    if (!value || value.length > max) throw new HttpError(400, `${key} must contain 1–${max} characters`);
+    return value;
+  }
+
+  const vendorId = requiredText('vendor_id', 64);
+  const vendorName = requiredText('vendor_name', 255);
+  const currency = requiredText('currency', 3).toUpperCase();
+  const amount = requiredText('expected_amount', 13);
+  const taxRate = requiredText('expected_tax_rate', 6);
+  const status = requiredText('status', 32).toUpperCase();
+  if (!/^[A-Z]{3}$/.test(currency)) throw new HttpError(400, 'Currency must be a three-letter code');
+  if (!/^\d{1,10}(\.\d{1,2})?$/.test(amount)) throw new HttpError(400, 'Enter a nonnegative amount with up to two decimal places');
+  if (!/^(0(\.\d{1,4})?|1(\.0{1,4})?)$/.test(taxRate)) throw new HttpError(400, 'Enter a tax rate from 0 to 1 with up to four decimal places');
+  if (!/^[A-Z][A-Z0-9_]*$/.test(status)) throw new HttpError(400, 'Enter a purchase order status');
+  return [vendorId, vendorName, currency, amount, taxRate, status];
+}
+
+app.get('/api/purchase-orders', auth('admin'), asyncRoute(async (_req, res) => {
+  const { rows } = await pool.query(
+    `SELECT po.*, EXISTS (SELECT 1 FROM invoices WHERE po_number = po.po_number) AS in_use
+     FROM purchase_orders po ORDER BY po.po_number`,
+  );
+  res.json({ items: rows });
+}));
+
+app.post('/api/purchase-orders', auth('admin'), asyncRoute(async (req, res) => {
+  const poNumber = typeof req.body?.po_number === 'string' ? req.body.po_number.trim() : '';
+  if (!poNumber || poNumber.length > 64 || /[/\\\x00-\x1F]/.test(poNumber)) {
+    throw new HttpError(400, 'Enter a purchase order number of up to 64 characters without slashes');
+  }
+  const { rows } = await pool.query(
+    `INSERT INTO purchase_orders
+       (po_number, vendor_id, vendor_name, currency, expected_amount, expected_tax_rate, status)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
+     ON CONFLICT (po_number) DO NOTHING RETURNING *`,
+    [poNumber, ...purchaseOrderFields(req.body)],
+  );
+  if (!rows.length) throw new HttpError(409, 'That purchase order number already exists');
+  res.status(201).json(rows[0]);
+}));
+
+app.put('/api/purchase-orders/:number', auth('admin'), asyncRoute(async (req, res) => {
+  const { rows } = await pool.query(
+    `UPDATE purchase_orders SET vendor_id = $2, vendor_name = $3, currency = $4,
+       expected_amount = $5, expected_tax_rate = $6, status = $7
+     WHERE po_number = $1 RETURNING *`,
+    [req.params.number, ...purchaseOrderFields(req.body)],
+  );
+  if (!rows.length) throw new HttpError(404, 'Purchase order not found');
+  res.json(rows[0]);
+}));
+
+app.delete('/api/purchase-orders/:number', auth('admin'), asyncRoute(async (req, res) => {
+  const { rowCount } = await pool.query(
+    `DELETE FROM purchase_orders po WHERE po_number = $1
+       AND NOT EXISTS (SELECT 1 FROM invoices WHERE po_number = po.po_number)`,
+    [req.params.number],
+  );
+  if (!rowCount) {
+    const existing = await pool.query('SELECT 1 FROM purchase_orders WHERE po_number = $1', [req.params.number]);
+    if (existing.rowCount) throw new HttpError(409, 'This purchase order is linked to invoices. Change its status to close it.');
+    throw new HttpError(404, 'Purchase order not found');
+  }
+  res.sendStatus(204);
 }));
 
 app.post(

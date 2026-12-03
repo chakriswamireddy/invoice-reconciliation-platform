@@ -16,6 +16,18 @@ checks that the runtime role can read the PDF table. Existing files remain
 readable when the original upload directory is still mounted. Copy any PDFs
 you need to retain before retiring that filesystem.
 
+## Purchase order management
+
+Apply the purchase-order permissions migration as the Neon owner before
+administrators create, edit, or delete purchase orders:
+
+```bash
+CONSOLE_DB_USER=console_api psql -X -v ON_ERROR_STOP=1 -d finance_ops -f db/09_console_purchase_orders.sql
+```
+
+Administrators can close an order by editing its status. The API rejects
+deletion of orders already referenced by an invoice.
+
 ## Render Free with a separate Docker host
 
 Use this path when you have an always-on Docker host and want to avoid paid

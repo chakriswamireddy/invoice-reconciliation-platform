@@ -13,7 +13,7 @@ const sample = {
   updated_at: updatedAt,
 };
 const po = {
-  po_number: sample.po_number, vendor_id: sample.vendor_id, expected_amount: 120,
+  po_number: sample.po_number, vendor_id: sample.vendor_id, vendor_name: 'Sample Vendor', expected_amount: 120,
   expected_tax_rate: sample.tax_rate, currency: 'USD', status: 'OPEN',
 };
 const invoices = new Map([[sample.idempotency_key, {
@@ -21,6 +21,8 @@ const invoices = new Map([[sample.idempotency_key, {
   audit: [{ audit_id: 1, state: 'flagged', actor: 'Demo reconciliation', created_at: updatedAt }],
 }]]);
 const pdfs = new Map();
+const purchaseOrders = new Map([[po.po_number, po]]);
+const orderInUse = number => Array.from(invoices.values()).some(({ invoice }) => invoice.po_number === number);
 
 export const demoRoles = ROLES;
 export const demoToken = role => ROLES.includes(role) ? `demo:${role}` : '';
@@ -43,6 +45,32 @@ export async function demoFetch(path, options = {}) {
   }
   if (!role) return json({ error: 'Sign in as a demo user' }, 401);
   if (url.pathname === '/api/me') return json(session(role));
+
+  const orderRoute = /^\/api\/purchase-orders(?:\/([^/]+))?$/.exec(url.pathname);
+  if (orderRoute) {
+    if (role !== 'admin') return json({ error: 'Only administrators can manage purchase orders' }, 403);
+    const number = orderRoute[1] && decodeURIComponent(orderRoute[1]);
+    if (!number && method === 'GET') {
+      return json({ items: Array.from(purchaseOrders.values(), item => ({ ...item, in_use: orderInUse(item.po_number) })) });
+    }
+    if (number && !purchaseOrders.has(number)) return json({ error: 'Purchase order not found' }, 404);
+    if (method === 'DELETE' && number) {
+      if (orderInUse(number)) return json({ error: 'This purchase order is linked to invoices. Change its status to close it.' }, 409);
+      purchaseOrders.delete(number);
+      return new Response(null, { status: 204 });
+    }
+    if ((method === 'POST' && !number) || (method === 'PUT' && number)) {
+      const fields = JSON.parse(options.body);
+      const poNumber = number || fields.po_number.trim();
+      if (!poNumber || /[/\\]/.test(poNumber)) return json({ error: 'Enter a purchase order number without slashes' }, 400);
+      if (!number && purchaseOrders.has(poNumber)) return json({ error: 'That purchase order number already exists' }, 409);
+      const saved = { ...fields, po_number: poNumber, currency: fields.currency.toUpperCase(),
+        status: fields.status.toUpperCase(), in_use: orderInUse(poNumber) };
+      purchaseOrders.set(poNumber, saved);
+      return json(saved, number ? 200 : 201);
+    }
+    return json({ error: 'Method not allowed' }, 405);
+  }
 
   if (url.pathname === '/api/uploads' && method === 'POST') {
     if (role === 'reviewer') return json({ error: 'This role cannot upload invoices' }, 403);
@@ -88,5 +116,5 @@ export async function demoFetch(path, options = {}) {
       created_at: detail.invoice.updated_at, details: { reason } });
     return json({});
   }
-  return json(detail);
+  return json({ ...detail, po: purchaseOrders.get(detail.invoice.po_number) ?? null });
 }
