@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { demoFetch, demoRoles as publicDemoRoles, demoToken } from './demo.js';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
+const demoSelection = new URLSearchParams(window.location.search).get('demo');
+const demoMode = demoSelection !== null;
+const sessionKey = demoMode ? 'recon_demo_token' : 'recon_token';
+const sessionStorage = demoMode ? window.sessionStorage : window.localStorage;
+const fetchConsole = (path, options) => demoMode ? demoFetch(path, options) : fetch(API_BASE + path, options);
 
 const EDITABLE_FIELDS = ['invoice_id', 'po_number', 'vendor_id', 'total_amount', 'tax_rate'];
 const FILTERS = ['flagged', 'approved', 'paid', 'failed', 'rejected', 'matched', 'received', 'all'];
@@ -12,7 +18,7 @@ const ROLE_LABEL = {
 };
 
 async function api(path, { token, method = 'GET', body } = {}) {
-  const res = await fetch(API_BASE + path, {
+  const res = await fetchConsole(path, {
     method,
     headers: {
       'Content-Type': 'application/json',
@@ -78,7 +84,7 @@ function describeSettlement(data) {
 }
 
 export default function App() {
-  const [token, setToken] = useState(() => localStorage.getItem('recon_token') || '');
+  const [token, setToken] = useState(() => demoToken(demoSelection) || sessionStorage.getItem(sessionKey) || '');
   const [profile, setProfile] = useState(null);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -107,7 +113,8 @@ export default function App() {
 
   function signOut() {
     queueRequest.current += 1;
-    localStorage.removeItem('recon_token');
+    sessionStorage.removeItem(sessionKey);
+    if (demoMode) window.history.replaceState(null, '', '?demo');
     setToken(''); setRole(null); setProfile(null); setQueue([]); setSelectedKey(null); setDetail(null);
     setPdfUrl(null); setPdfError(''); setNotice(''); setError(''); setView('review');
     setUsername(''); setPassword(''); setDetailOpen(false); setQueueStatus('loading');
@@ -127,7 +134,7 @@ export default function App() {
     setError('');
     try {
       const session = await api(path, { method: 'POST', body });
-      localStorage.setItem('recon_token', session.token);
+      sessionStorage.setItem(sessionKey, session.token);
       setToken(session.token);
       setProfile(session);
       setRole(session.role);
@@ -207,7 +214,7 @@ export default function App() {
     if (!detail?.invoice?.source_url || !token) return undefined;
     (async () => {
       try {
-        const res = await fetch(`${API_BASE}/api/invoices/${detail.invoice.idempotency_key}/source`, {
+        const res = await fetchConsole(`/api/invoices/${detail.invoice.idempotency_key}/source`, {
           headers: { Authorization: `Bearer ${token}` },
         });
         if (!res.ok) throw new Error(res.status === 404 ? 'No source document is stored for this invoice.' : 'Could not load the source document.');
@@ -264,7 +271,7 @@ export default function App() {
             Sign in to upload invoices or review flagged payments for the n8n reconciliation pipeline.
           </p>
           {error && <div className="banner error">{error}</div>}
-          <form className="login-form" onSubmit={event => {
+          {!demoMode && <form className="login-form" onSubmit={event => {
             event.preventDefault();
             if (username.trim() && password) {
               signIn('/api/login', { username: username.trim(), password });
@@ -285,7 +292,7 @@ export default function App() {
               autoComplete="current-password"
             />
             <button className="primary" type="submit" disabled={signingIn}>Sign in</button>
-          </form>
+          </form>}
           {demoRoles.length > 0 && (
             <div className="demo-users">
               <strong>Demo sign-in</strong>
@@ -302,6 +309,15 @@ export default function App() {
               ))}
             </div>
           )}
+          {!demoMode && demoRoles.length === 0 && (
+            <div className="demo-users">
+              <strong>Demo sign-in with sample data</strong>
+              {publicDemoRoles.map(role => (
+                <a className="ghost" key={role} href={`?demo=${role}`}>Continue as {ROLE_LABEL[role]}</a>
+              ))}
+            </div>
+          )}
+          {demoMode && <a href={window.location.pathname}>Return to hosted sign-in</a>}
         </div>
       </div>
     );
@@ -312,7 +328,7 @@ export default function App() {
       <header className="workspace-header">
         <div className="workspace-brand">
           <span className="workspace-mark" aria-hidden="true">IR</span>
-          <strong>Invoice Operations</strong>
+          <strong>{demoMode ? 'Invoice Operations Demo' : 'Invoice Operations'}</strong>
         </div>
         <nav className="workspace-nav" aria-label="Workspace">
           {role !== 'uploader' && (
@@ -481,7 +497,7 @@ function UploadInvoice({ token }) {
     }
     setBusy(true);
     try {
-      const res = await fetch(`${API_BASE}/api/uploads`, {
+      const res = await fetchConsole('/api/uploads', {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${token}`,
@@ -509,7 +525,7 @@ function UploadInvoice({ token }) {
         <div className="review-heading">
           <div>
             <h1>Upload invoice</h1>
-            <p>Send a PDF for reconciliation against its purchase order.</p>
+            <p>{demoMode ? 'Try uploading a sample PDF. It stays in this browser tab.' : 'Send a PDF for reconciliation against its purchase order.'}</p>
           </div>
         </div>
         <section className="panel upload-panel">
@@ -623,8 +639,8 @@ function InvoiceDetail({ detail, pdfUrl, pdfError, form, setForm, reason, setRea
                 <input value={reviewer} onChange={(e) => setReviewer(e.target.value)} placeholder="Your name or Slack handle" />
               </label>
               <div className="form-actions">
-                <span className="hint">tax_rate is a decimal (0.05 = 5%). Corrections trigger settlement through the gate.</span>
-                <button className="primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save correction & settle'}</button>
+                <span className="hint">{demoMode ? 'Changes stay in this browser tab.' : 'tax_rate is a decimal (0.05 = 5%). Corrections trigger settlement through the gate.'}</span>
+                <button className="primary" type="submit" disabled={busy}>{busy ? 'Saving…' : demoMode ? 'Save demo correction' : 'Save correction & settle'}</button>
               </div>
             </form>
             )}
