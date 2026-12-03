@@ -1,0 +1,38 @@
+services:
+  postgres:
+    profiles: [local-postgres]
+  console:
+    environment:
+      DATABASE_URL: ${NEON_CONSOLE_DATABASE_URL:?Set the Neon finance connection URL}
+      CONSOLE_ALLOWED_ORIGINS: ${CONSOLE_ALLOWED_ORIGINS:?Set the Vercel origin}
+      CONSOLE_DEMO_LOGIN: "false"
+      CONSOLE_ADMIN_PASSWORD: ${CONSOLE_ADMIN_PASSWORD:?Set the administrator password}
+      CONSOLE_REVIEWER_PASSWORD: ${CONSOLE_REVIEWER_PASSWORD:?Set the reviewer password}
+      CONSOLE_UPLOADER_PASSWORD: ${CONSOLE_UPLOADER_PASSWORD:?Set the uploader password}
+      SOURCE_SIGNING_KEY: ${SOURCE_SIGNING_KEY:?Set a persistent source signing key}
+      PUBLIC_SOURCE_BASE: http://console:${CONSOLE_PORT:-3210}
+      UPLOAD_DIR: /app/persistent-uploads
+    volumes:
+      - hosted_uploads:/app/persistent-uploads
+    depends_on: !override
+      n8n:
+        condition: service_started
+      fixtures:
+        condition: service_started
+  n8n:
+    environment:
+      N8N_PROXY_HOPS: ${N8N_PROXY_HOPS:-1}
+      DB_POSTGRESDB_HOST: ${NEON_N8N_HOST:?Set the Neon direct hostname}
+      DB_POSTGRESDB_DATABASE: ${NEON_N8N_DATABASE:-n8n}
+      DB_POSTGRESDB_USER: ${NEON_N8N_USER:?Set the Neon n8n role}
+      DB_POSTGRESDB_PASSWORD: ${NEON_N8N_PASSWORD:?Set the Neon n8n role password}
+      DB_POSTGRESDB_SSL_ENABLED: "true"
+      DB_POSTGRESDB_SSL_REJECT_UNAUTHORIZED: "true"
+    depends_on: !override
+      redis:
+        condition: service_healthy
+      ocr:
+        condition: service_healthy
+
+volumes:
+  hosted_uploads:

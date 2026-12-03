@@ -1,11 +1,71 @@
 # Deploy the invoice reconciliation platform
 
+## Render Free with a separate Docker host
+
+Use this path when you have an always-on Docker host and want to avoid paid
+Render resources. Vercel serves the UI, a single Render Free web service
+proxies API requests, and Docker Compose on your host runs the API, n8n and OCR.
+Neon stores the finance records and n8n execution state. A Docker volume on the
+host stores uploaded PDFs. The workflow's existing cache runs inside Compose.
+Render Free can take about a minute to wake after idle time.
+
+1. In Neon, create `finance_ops` and `n8n` databases on your chosen branch.
+   With the finance database owner and a direct Neon connection, apply SQL
+   scripts `db/01_*` through `db/07_*` in order using the psql loop below.
+   Use the Neon owner connection URL for `finance_ops` in place of the Render
+   URL. The scripts create `console_api` and `n8n_finance_worker`.
+2. On the Docker host, copy `.env.example` to `.env`. Set
+   `NEON_CONSOLE_DATABASE_URL` to the `console_api` connection URL for
+   `finance_ops`, with TLS enabled. Set `NEON_N8N_HOST`, `NEON_N8N_USER`,
+   and `NEON_N8N_PASSWORD` to the direct Neon endpoint and database owner for
+   `n8n`. Set the console and webhook secrets. Set `CONSOLE_ALLOWED_ORIGINS` to the
+   Vercel production origin, and set `SOURCE_SIGNING_KEY` to a stable,
+   random value. Set `WEBHOOK_URL` to the n8n public HTTPS origin with a
+   trailing slash. Keep the n8n encryption key stable.
+3. On Docker Compose 2.24.4 or newer, start the stack:
+
+   ```bash
+   docker compose -f docker-compose.yml -f docker-compose.hosted.yml up -d --build
+   ```
+
+   Forward the public API hostname to `127.0.0.1:3210` using your HTTPS
+   reverse proxy. Forward the n8n hostname to `127.0.0.1:5678`, with access
+   restricted until you create the n8n owner account.
+4. For a fresh n8n instance, import the bundled
+   workflows once with the commands below. Importing by ID can replace an
+   existing workflow, so use the UI to review updates on an existing instance.
+
+   ```bash
+   docker compose -f docker-compose.yml -f docker-compose.hosted.yml stop n8n
+   docker compose -f docker-compose.yml -f docker-compose.hosted.yml run --rm --no-deps \
+     --entrypoint n8n n8n import:workflow --separate --input=/opt/invoice-workflows
+   docker compose -f docker-compose.yml -f docker-compose.hosted.yml up -d n8n
+   ```
+
+   Follow [the n8n wiring steps below](#wire-n8n) using the direct Neon
+   finance DB hostname with TLS, `redis:6379` as the internal cache endpoint, and the passwords in
+   `.env`. Use the same `INGEST_WEBHOOK_SECRET` for the n8n header credential.
+5. In Render, manually create **one Free Web Service** from this repository
+   with the Docker runtime and **Dockerfile Path** `./render-relay.Dockerfile`.
+   Set `API_UPSTREAM` to the Docker host's public API HTTPS origin
+   (no trailing slash, for example `https://api.invoice.example.com`).
+   Set the health check path to `/healthz`. Verify the full route at the
+   Render service's `/api/health` endpoint.
+6. In Vercel, deploy the `console` root directory with
+   `VITE_API_BASE_URL` set to the Render Free service origin.
+
+The workflow image packages the exported JSON and runs the pinned n8n server.
+Configure instance credentials after import. Builds and restarts leave the
+database's existing workflows intact.
+
+## Paid Render Blueprint
+
 The React console is a static Vite build on Vercel. The browser calls the
 Express API on Render directly, including PDF uploads. Render also hosts n8n,
 private OCR, PostgreSQL, and a private Redis-compatible Key Value instance.
 The mock gateway records simulated settlements.
 
-## Create the services
+### Create the services
 
 1. In Vercel, import this repository and set **Root Directory** to `console`.
    Note the production domain. The project uses the Vite configuration in
@@ -27,7 +87,7 @@ The mock gateway records simulated settlements.
    Keep database credentials, console passwords, and webhook secrets in
    Render or n8n.
 
-## Initialize PostgreSQL
+### Initialize PostgreSQL
 
 The Blueprint creates the `finance_ops` database. n8n automatically creates
 its internal tables there. Apply the finance migrations using the Render
