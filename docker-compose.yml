@@ -104,7 +104,12 @@ services:
       retries: 5
 
   n8n:
-    image: docker.n8n.io/n8nio/n8n:${N8N_VERSION:-latest}
+    image: invoice-reconciliation-n8n:${N8N_VERSION:-2.49.9}
+    build:
+      context: .
+      dockerfile: n8n.Dockerfile
+      args:
+        N8N_VERSION: ${N8N_VERSION:-2.49.9}
     container_name: recon-n8n
     restart: unless-stopped
     ports:
