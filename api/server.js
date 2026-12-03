@@ -9,34 +9,39 @@ const { Pool } = require('pg');
 const PORT = Number(process.env.CONSOLE_PORT || process.env.PORT || 3000);
 const DATABASE_URL = process.env.DATABASE_URL ||
   `postgres://${encodeURIComponent(process.env.CONSOLE_DB_USER || 'console_api')}:${encodeURIComponent(process.env.CONSOLE_DB_PASSWORD || '')}@${process.env.PGHOST || 'localhost'}:${process.env.PGPORT || 5432}/finance_ops`;
-const N8N_REVIEW_WEBHOOK = process.env.N8N_REVIEW_WEBHOOK || 'http://n8n:5678/webhook/review/settle';
-const N8N_INGEST_WEBHOOK = process.env.N8N_INGEST_WEBHOOK || 'http://n8n:5678/webhook/invoices/ingest';
+const N8N_BASE = `http://${process.env.N8N_HOSTPORT || 'n8n:5678'}`;
+const N8N_REVIEW_WEBHOOK = process.env.N8N_REVIEW_WEBHOOK || `${N8N_BASE}/webhook/review/settle`;
+const N8N_INGEST_WEBHOOK = process.env.N8N_INGEST_WEBHOOK || `${N8N_BASE}/webhook/invoices/ingest`;
 const WEBHOOK_SECRET = process.env.INGEST_WEBHOOK_SECRET || '';
+const CONSOLE_ORIGINS = new Set((process.env.CONSOLE_ALLOWED_ORIGINS || '')
+  .split(',').map(origin => origin.trim().replace(/\/+$/, '')).filter(Boolean));
+const IS_RENDER = process.env.RENDER === 'true';
 const N8N_SOURCE_BASE = process.env.N8N_SOURCE_BASE || 'http://n8n:8099';
 const SOURCE_ALLOWED_HOSTS = (process.env.SOURCE_ALLOWED_HOSTS || '')
   .split(',').map((s) => s.trim()).filter(Boolean);
 const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(__dirname, '..', 'benchmarks', 'fixtures', 'uploads');
-const PUBLIC_SOURCE_BASE = (process.env.PUBLIC_SOURCE_BASE || 'http://fixtures:8099').replace(/\/+$/, '');
+const SOURCE_SIGNING_KEY = process.env.SOURCE_SIGNING_KEY || '';
+const PUBLIC_SOURCE_BASE = (process.env.PUBLIC_SOURCE_BASE || process.env.RENDER_EXTERNAL_URL || 'http://fixtures:8099').replace(/\/+$/, '');
 const MAX_UPLOAD_BYTES = Number(process.env.MAX_UPLOAD_BYTES || 20 * 1024 * 1024);
 
 const USER_DEFINITIONS = [
   {
     username: process.env.CONSOLE_ADMIN_USER || 'admin',
-    password: process.env.CONSOLE_ADMIN_PASSWORD || 'admin123',
+    password: process.env.CONSOLE_ADMIN_PASSWORD || (IS_RENDER ? '' : 'admin123'),
     role: 'admin',
     display_name: 'Administrator',
     token: process.env.CONSOLE_ADMIN_TOKEN || crypto.randomBytes(24).toString('hex'),
   },
   {
     username: process.env.CONSOLE_REVIEWER_USER || 'reviewer',
-    password: process.env.CONSOLE_REVIEWER_PASSWORD || 'reviewer123',
+    password: process.env.CONSOLE_REVIEWER_PASSWORD || (IS_RENDER ? '' : 'reviewer123'),
     role: 'reviewer',
     display_name: 'Reviewer',
     token: process.env.CONSOLE_REVIEWER_TOKEN || crypto.randomBytes(24).toString('hex'),
   },
   {
     username: process.env.CONSOLE_UPLOADER_USER || 'uploader',
-    password: process.env.CONSOLE_UPLOADER_PASSWORD || 'uploader123',
+    password: process.env.CONSOLE_UPLOADER_PASSWORD || (IS_RENDER ? '' : 'uploader123'),
     role: 'uploader',
     display_name: 'Invoice Intake',
     token: process.env.CONSOLE_UPLOADER_TOKEN || crypto.randomBytes(24).toString('hex'),
@@ -52,7 +57,7 @@ for (const user of USER_DEFINITIONS) {
   USERS_BY_TOKEN.set(user.token, user);
   TOKEN_ROLES.set(user.token, user.role);
 }
-const DEMO_USERS = process.env.CONSOLE_DEMO_LOGIN === 'true'
+const DEMO_USERS = !IS_RENDER && process.env.CONSOLE_DEMO_LOGIN === 'true'
   ? new Map(Array.from(USERS.values(), user => [user.role, user]))
   : new Map();
 
@@ -71,6 +76,20 @@ pool.on('error', (err) => console.error('[pg] idle client error', err.message));
 
 const app = express();
 app.disable('x-powered-by');
+app.use('/api', (req, res, next) => {
+  res.vary('Origin');
+  const origin = req.get('Origin');
+  if (!origin) return next();
+  const sameOrigin = origin === `${req.protocol}://${req.get('host')}`;
+  if (!sameOrigin && !CONSOLE_ORIGINS.has(origin)) {
+    return res.status(403).json({ error: 'origin_not_allowed' });
+  }
+  res.set('Access-Control-Allow-Origin', origin);
+  if (req.method !== 'OPTIONS') return next();
+  res.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.set('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Vendor-Id, X-Invoice-Id');
+  return res.sendStatus(204);
+});
 app.use(express.json({ limit: '1mb' }));
 
 class HttpError extends Error {
@@ -104,6 +123,25 @@ function auth(...allowed) {
 function asyncRoute(fn) {
   return (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 }
+
+function signSource(filename) {
+  return crypto.createHmac('sha256', SOURCE_SIGNING_KEY).update(filename).digest('hex');
+}
+
+function serveSignedSource(filename, signature, res, next) {
+  if (!SOURCE_SIGNING_KEY || !/^[0-9a-f-]{36}\.pdf$/.test(filename)
+      || typeof signature !== 'string' || !/^[0-9a-f]{64}$/.test(signature)
+      || !crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(signSource(filename)))) {
+    return res.status(404).json({ error: 'source_not_available' });
+  }
+  res.set('Cache-Control', 'private, no-store');
+  return res.sendFile(filename, { root: UPLOAD_DIR, cacheControl: false }, err => {
+    if (err) next(err);
+  });
+}
+
+app.get('/api/upload-sources/:filename', (req, res, next) =>
+  serveSignedSource(req.params.filename, req.query.signature, res, next));
 
 function cleanFields(input) {
   const out = {};
@@ -209,9 +247,12 @@ app.post(
 
     await fs.promises.mkdir(UPLOAD_DIR, { recursive: true });
     const safeInvoiceId = invoiceId.replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 64) || 'invoice';
-    const filename = `${Date.now()}-${crypto.randomUUID()}-${safeInvoiceId}.pdf`;
+    const fileId = crypto.randomUUID();
+    const filename = SOURCE_SIGNING_KEY ? `${fileId}.pdf` : `${Date.now()}-${fileId}-${safeInvoiceId}.pdf`;
     await fs.promises.writeFile(path.join(UPLOAD_DIR, filename), file, { flag: 'wx' });
-    const fileUrl = `${PUBLIC_SOURCE_BASE}/uploads/${encodeURIComponent(filename)}`;
+    const fileUrl = SOURCE_SIGNING_KEY
+      ? `${PUBLIC_SOURCE_BASE}/api/upload-sources/${filename}?signature=${signSource(filename)}`
+      : `${PUBLIC_SOURCE_BASE}/uploads/${encodeURIComponent(filename)}`;
 
     let upstream;
     try {
@@ -225,7 +266,7 @@ app.post(
         signal: AbortSignal.timeout(60_000),
       });
     } catch (err) {
-      await fs.promises.rm(path.join(UPLOAD_DIR, filename), { force: true });
+      // n8n may have accepted the job even if the acknowledgement was lost.
       throw new HttpError(502, `ingest webhook unreachable: ${String(err.message || err)}`);
     }
 
@@ -292,11 +333,16 @@ app.get('/api/invoices/:key', auth('reviewer', 'admin'), asyncRoute(async (req, 
   });
 }));
 
-app.get('/api/invoices/:key/source', auth('reviewer', 'admin'), asyncRoute(async (req, res) => {
+app.get('/api/invoices/:key/source', auth('reviewer', 'admin'), asyncRoute(async (req, res, next) => {
   const { rows } = await pool.query('SELECT source_url FROM invoices WHERE idempotency_key = $1', [req.params.key]);
   if (!rows[0] || !rows[0].source_url) return res.status(404).json({ error: 'source_not_available' });
   let url;
   try { url = new URL(rows[0].source_url); } catch { return res.status(400).json({ error: 'invalid_source_url' }); }
+
+  const signedPath = /^\/api\/upload-sources\/([^/]+)$/.exec(url.pathname);
+  if (SOURCE_SIGNING_KEY && signedPath && url.origin === new URL(PUBLIC_SOURCE_BASE).origin) {
+    return serveSignedSource(signedPath[1], url.searchParams.get('signature'), res, next);
+  }
 
   const localHosts = ['localhost', '127.0.0.1', '::1'];
   if (!localHosts.includes(url.hostname) && !SOURCE_ALLOWED_HOSTS.includes(url.hostname)) {

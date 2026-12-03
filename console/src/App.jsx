@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
+
 const EDITABLE_FIELDS = ['invoice_id', 'po_number', 'vendor_id', 'total_amount', 'tax_rate'];
 const FILTERS = ['flagged', 'approved', 'paid', 'failed', 'rejected', 'matched', 'received', 'all'];
 const STATE_LABEL = { flagged: 'Needs review', all: 'All invoices' };
@@ -10,7 +12,7 @@ const ROLE_LABEL = {
 };
 
 async function api(path, { token, method = 'GET', body } = {}) {
-  const res = await fetch(path, {
+  const res = await fetch(API_BASE + path, {
     method,
     headers: {
       'Content-Type': 'application/json',
@@ -205,7 +207,7 @@ export default function App() {
     if (!detail?.invoice?.source_url || !token) return undefined;
     (async () => {
       try {
-        const res = await fetch(`/api/invoices/${detail.invoice.idempotency_key}/source`, {
+        const res = await fetch(`${API_BASE}/api/invoices/${detail.invoice.idempotency_key}/source`, {
           headers: { Authorization: `Bearer ${token}` },
         });
         if (!res.ok) throw new Error(res.status === 404 ? 'No source document is stored for this invoice.' : 'Could not load the source document.');
@@ -479,7 +481,7 @@ function UploadInvoice({ token }) {
     }
     setBusy(true);
     try {
-      const res = await fetch('/api/uploads', {
+      const res = await fetch(`${API_BASE}/api/uploads`, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${token}`,
