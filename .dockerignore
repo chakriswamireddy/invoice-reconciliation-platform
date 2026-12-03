@@ -1,9 +1,16 @@
 .git
+.agents
+.codex
+.aws
 .env
 .env.*
 node_modules
 **/node_modules
 console/dist
+backups/
+benchmarks/fixtures/uploads/
+**/__pycache__/
+*.bak
 benchmarks/extraction_bench_*.json
 benchmarks/extraction_bench_*.csv
 tmp

@@ -1,4 +1,12 @@
-# Implementation Plan: Autonomous Invoice Reconciliation & Audit Pipeline (n8n)
+# Invoice Reconciliation Platform
+
+Upload an invoice PDF, match it to a purchase order, review discrepancies, and
+track the outcome through an audited workflow with simulated payouts.
+
+- **Local deployment** uses [Docker Compose](docker-compose.yml) and [the setup guide](IMPLEMENTATION_PLAN.md#import--wiring-per-instance-manual-steps).
+- **Hosted deployment** uses Vercel for the React console and Render for the API, n8n, OCR, Postgres, and Key Value. See [the deployment guide](DEPLOYMENT.md).
+
+## Original implementation plan
 
 ## 1. Architecture & System Overview
 

@@ -1,7 +1,12 @@
 # Environment
 .env
-.env.local
+.env.*
+!.env.example
 *.log
+node_modules/
+console/dist/
+__pycache__/
+*.bak
 
 # n8n local state
 .n8n/

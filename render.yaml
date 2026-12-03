@@ -1,0 +1,126 @@
+services:
+  - type: web
+    name: invoice-reconciliation-api
+    runtime: docker
+    dockerfilePath: ./api.Dockerfile
+    plan: 0.5c-512mb
+    region: singapore
+    healthCheckPath: /api/health
+    disk:
+      name: invoice-documents
+      mountPath: /var/data
+      sizeGB: 5
+    envVars:
+      - key: PGHOST
+        fromDatabase:
+          name: invoice-reconciliation-db
+          property: host
+      - key: CONSOLE_DB_USER
+        value: console_api
+      - key: CONSOLE_DB_PASSWORD
+        sync: false
+      - key: CONSOLE_ALLOWED_ORIGINS
+        sync: false
+      - key: CONSOLE_ADMIN_PASSWORD
+        sync: false
+      - key: CONSOLE_REVIEWER_PASSWORD
+        sync: false
+      - key: CONSOLE_UPLOADER_PASSWORD
+        sync: false
+      - key: CONSOLE_ADMIN_TOKEN
+        generateValue: true
+      - key: CONSOLE_REVIEWER_TOKEN
+        generateValue: true
+      - key: CONSOLE_UPLOADER_TOKEN
+        generateValue: true
+      - key: CONSOLE_DEMO_LOGIN
+        value: "false"
+      - key: N8N_HOSTPORT
+        fromService:
+          type: web
+          name: invoice-reconciliation-n8n
+          property: hostport
+      - key: INGEST_WEBHOOK_SECRET
+        generateValue: true
+      - key: SOURCE_SIGNING_KEY
+        generateValue: true
+      - key: UPLOAD_DIR
+        value: /var/data/uploads
+
+  - type: web
+    name: invoice-reconciliation-n8n
+    runtime: image
+    image:
+      url: docker.n8n.io/n8nio/n8n:2.49.9
+    plan: 1c-2g
+    region: singapore
+    healthCheckPath: /healthz
+    disk:
+      name: n8n-state
+      mountPath: /home/node/.n8n
+      sizeGB: 5
+    envVars:
+      - key: PORT
+        value: "5678"
+      - key: N8N_PORT
+        value: "5678"
+      - key: WEBHOOK_URL
+        sync: false
+      - key: N8N_PROXY_HOPS
+        value: "1"
+      - key: N8N_ENCRYPTION_KEY
+        generateValue: true
+      - key: N8N_BLOCK_ENV_ACCESS_IN_NODE
+        value: "false"
+      - key: NODE_FUNCTION_ALLOW_BUILTIN
+        value: crypto
+      - key: DB_TYPE
+        value: postgresdb
+      - key: DB_POSTGRESDB_HOST
+        fromDatabase:
+          name: invoice-reconciliation-db
+          property: host
+      - key: DB_POSTGRESDB_DATABASE
+        fromDatabase:
+          name: invoice-reconciliation-db
+          property: database
+      - key: DB_POSTGRESDB_USER
+        fromDatabase:
+          name: invoice-reconciliation-db
+          property: user
+      - key: DB_POSTGRESDB_PASSWORD
+        fromDatabase:
+          name: invoice-reconciliation-db
+          property: password
+      - key: OCR_HOSTPORT
+        fromService:
+          type: pserv
+          name: invoice-reconciliation-ocr
+          property: hostport
+
+  - type: pserv
+    name: invoice-reconciliation-ocr
+    runtime: docker
+    dockerfilePath: ./ocr.Dockerfile
+    plan: 1c-2g
+    region: singapore
+    envVars:
+      - key: PORT
+        value: "8080"
+      - key: OCR_MAX_PAGES
+        value: "5"
+
+  - type: keyvalue
+    name: invoice-reconciliation-cache
+    plan: 256mb
+    region: singapore
+    ipAllowList: []
+    maxmemoryPolicy: noeviction
+
+databases:
+  - name: invoice-reconciliation-db
+    databaseName: finance_ops
+    postgresMajorVersion: "17"
+    plan: 0.1c-256mb
+    region: singapore
+    ipAllowList: []
