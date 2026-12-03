@@ -8,7 +8,8 @@
         "httpMethod": "GET",
         "path": "mock-gateway/payments",
         "responseMode": "responseNode",
-        "options": {}
+        "options": {},
+        "authentication": "headerAuth"
       },
       "id": "b2c3d4e5-0000-4000-8000-000000000201",
       "name": "Payments Webhook",
@@ -18,7 +19,13 @@
         0,
         0
       ],
-      "webhookId": "mock-gateway-payments"
+      "webhookId": "mock-gateway-payments",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ingest-webhook-secret",
+          "name": "Ingest Webhook Secret"
+        }
+      }
     },
     {
       "parameters": {
@@ -40,7 +47,8 @@
         "httpMethod": "POST",
         "path": "mock-gateway/payouts",
         "responseMode": "responseNode",
-        "options": {}
+        "options": {},
+        "authentication": "headerAuth"
       },
       "id": "b2c3d4e5-0000-4000-8000-000000000203",
       "name": "Payouts Webhook",
@@ -50,7 +58,13 @@
         0,
         260
       ],
-      "webhookId": "mock-gateway-payouts"
+      "webhookId": "mock-gateway-payouts",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ingest-webhook-secret",
+          "name": "Ingest Webhook Secret"
+        }
+      }
     },
     {
       "parameters": {
@@ -238,17 +252,24 @@
         "httpMethod": "GET",
         "path": "mock-gateway/payout-status",
         "responseMode": "responseNode",
-        "options": {}
+        "options": {},
+        "authentication": "headerAuth"
       },
-        "id": "b2c3d4e5-0000-4000-8000-000000000211",
-        "name": "Payout Status Webhook",
-        "type": "n8n-nodes-base.webhook",
-        "typeVersion": 2,
-        "position": [
-          0,
-          520
-        ],
-        "webhookId": "mock-gateway-payout-status"
+      "id": "b2c3d4e5-0000-4000-8000-000000000211",
+      "name": "Payout Status Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        520
+      ],
+      "webhookId": "mock-gateway-payout-status",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ingest-webhook-secret",
+          "name": "Ingest Webhook Secret"
+        }
+      }
     },
     {
       "parameters": {
@@ -388,35 +409,35 @@
         ]
       ]
     },
-  "IF Payout Valid?": {
-    "main": [
-      [
-        {
-          "node": "Insert Payout",
-          "type": "main",
-          "index": 0
-        }
-      ],
-      [
-        {
-          "node": "Record Rejected Payout",
-          "type": "main",
-          "index": 0
-        }
+    "IF Payout Valid?": {
+      "main": [
+        [
+          {
+            "node": "Insert Payout",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Record Rejected Payout",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
-    ]
-  },
-  "Record Rejected Payout": {
-    "main": [
-      [
-        {
-          "node": "Respond Invalid",
-          "type": "main",
-          "index": 0
-        }
+    },
+    "Record Rejected Payout": {
+      "main": [
+        [
+          {
+            "node": "Respond Invalid",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
-    ]
-  },
+    },
     "IF Amount Matches?": {
       "main": [
         [

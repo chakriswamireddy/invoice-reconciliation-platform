@@ -416,7 +416,9 @@
       "parameters": {
         "method": "GET",
         "url": "=http://localhost:5678/webhook/mock-gateway/payments?po={{ $json.po_number }}",
-        "options": {}
+        "options": {},
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       },
       "id": "c3d4e5f6-0000-4000-8000-000000000317",
       "name": "Check Payment Gateway",
@@ -428,7 +430,13 @@
       ],
       "retryOnFail": true,
       "maxTries": 3,
-      "waitBetweenTries": 2000
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ingest-webhook-secret",
+          "name": "Ingest Webhook Secret"
+        }
+      }
     },
     {
       "parameters": {
@@ -580,7 +588,9 @@
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ { \"idempotency_key\": $('Reconciliation & Guardrail Rules').first().json.idempotency_key, \"invoice_id\": $('Reconciliation & Guardrail Rules').first().json.extracted.invoice_id, \"amount\": $('Reconciliation & Guardrail Rules').first().json.extracted.total_amount, \"vendor_id\": $('Reconciliation & Guardrail Rules').first().json.extracted.vendor_id, \"po_number\": $('Reconciliation & Guardrail Rules').first().json.extracted.po_number, \"currency\": $('Reconciliation & Guardrail Rules').first().json.extracted.currency || $('Reconciliation & Guardrail Rules').first().json.po?.currency || 'USD' } }}",
-        "options": {}
+        "options": {},
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       },
       "id": "c3d4e5f6-0000-4000-8000-000000000322",
       "name": "Trigger Payout",
@@ -593,7 +603,13 @@
       "retryOnFail": true,
       "maxTries": 3,
       "waitBetweenTries": 2000,
-      "onError": "continueErrorOutput"
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ingest-webhook-secret",
+          "name": "Ingest Webhook Secret"
+        }
+      }
     },
     {
       "parameters": {
@@ -1409,7 +1425,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "http://ocr:8080/ocr",
+        "url": "=http://{{ $env.OCR_HOSTPORT || 'ocr:8080' }}/ocr",
         "sendBody": true,
         "contentType": "binaryData",
         "inputDataFieldName": "data",
@@ -1684,7 +1700,9 @@
       "parameters": {
         "method": "GET",
         "url": "=http://localhost:5678/webhook/mock-gateway/payout-status?idempotency_key={{ $('Reconciliation & Guardrail Rules').first().json.idempotency_key }}",
-        "options": {}
+        "options": {},
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       },
       "id": "c3d4e5f6-0000-4000-8000-000000000611",
       "name": "Lookup Payout Status",
@@ -1695,7 +1713,13 @@
         460
       ],
       "retryOnFail": true,
-      "onError": "continueErrorOutput"
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ingest-webhook-secret",
+          "name": "Ingest Webhook Secret"
+        }
+      }
     },
     {
       "parameters": {

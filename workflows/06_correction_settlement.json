@@ -287,7 +287,9 @@
               "neverError": true
             }
           }
-        }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       },
       "id": "d4e5f6a7-0000-4000-8000-000000000610",
       "name": "Trigger Payout",
@@ -300,7 +302,13 @@
       "retryOnFail": true,
       "maxTries": 3,
       "waitBetweenTries": 2000,
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ingest-webhook-secret",
+          "name": "Ingest Webhook Secret"
+        }
+      }
     },
     {
       "parameters": {
@@ -664,7 +672,9 @@
       "parameters": {
         "method": "GET",
         "url": "=http://localhost:5678/webhook/mock-gateway/payout-status?idempotency_key={{ $('Reconcile Corrected').first().json.idempotency_key }}",
-        "options": {}
+        "options": {},
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       },
       "id": "d4e5f6a7-0000-4000-8000-000000000620",
       "name": "Lookup Settlement Payout",
@@ -675,7 +685,13 @@
         240
       ],
       "retryOnFail": true,
-      "onError": "continueErrorOutput"
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ingest-webhook-secret",
+          "name": "Ingest Webhook Secret"
+        }
+      }
     },
     {
       "parameters": {

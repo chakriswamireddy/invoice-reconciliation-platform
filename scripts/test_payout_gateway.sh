@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 # Regression for the mock payment gateway guard.
 # Usage: ./scripts/test_payout_gateway.sh
+#   SECRET (required, same value as INGEST_WEBHOOK_SECRET)
 #   MOCK_GATEWAY_URL (default http://localhost:5678/webhook/mock-gateway/payouts)
 set -euo pipefail
+
+: "${SECRET:?Set SECRET to the gateway webhook secret}"
+AUTH_HEADER="X-Webhook-Secret: $SECRET"
 
 URL="${MOCK_GATEWAY_URL:-http://localhost:5678/webhook/mock-gateway/payouts}"
 STATUS_URL="${MOCK_GATEWAY_STATUS_URL:-${URL%/payouts}/payout-status}"
@@ -14,7 +18,7 @@ FAIL=0
 post() {
   local payload="$1" out code
   out="$(mktemp)"
-  code="$(curl -sS -o "$out" -w '%{http_code}' -X POST "$URL" -H 'Content-Type: application/json' -d "$payload")"
+  code="$(curl -sS -o "$out" -w '%{http_code}' -X POST "$URL" -H "$AUTH_HEADER" -H 'Content-Type: application/json' -d "$payload")"
   BODY="$(cat "$out")"
   rm -f "$out"
   CODE="$code"
@@ -23,7 +27,7 @@ post() {
 get() {
   local url="$1" out code
   out="$(mktemp)"
-  code="$(curl -sS -o "$out" -w '%{http_code}' "$url")"
+  code="$(curl -sS -o "$out" -w '%{http_code}' -H "$AUTH_HEADER" "$url")"
   BODY="$(cat "$out")"
   rm -f "$out"
   CODE="$code"
