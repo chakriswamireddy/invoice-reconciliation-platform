@@ -1,13 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { demoFetch, demoRoles as publicDemoRoles, demoToken } from './demo.js';
 import PurchaseOrders from './PurchaseOrders.jsx';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
-const demoSelection = new URLSearchParams(window.location.search).get('demo');
-const demoMode = demoSelection !== null;
-const sessionKey = demoMode ? 'recon_demo_token' : 'recon_token';
-const sessionStorage = demoMode ? window.sessionStorage : window.localStorage;
-const fetchConsole = (path, options) => demoMode ? demoFetch(path, options) : fetch(API_BASE + path, options);
+const sessionKey = 'recon_token';
+const invoiceParam = 'invoice';
+
+function setInvoiceLocation(key) {
+  const url = new URL(window.location.href);
+  url.searchParams.delete('demo');
+  if (key) url.searchParams.set(invoiceParam, key);
+  else url.searchParams.delete(invoiceParam);
+  window.history.replaceState(null, '', url);
+}
+
+const fetchConsole = (path, options) => fetch(API_BASE + path, options);
 
 const EDITABLE_FIELDS = ['invoice_id', 'po_number', 'vendor_id', 'total_amount', 'tax_rate'];
 const FILTERS = ['flagged', 'approved', 'paid', 'failed', 'rejected', 'matched', 'received', 'all'];
@@ -85,11 +91,10 @@ function describeSettlement(data) {
 }
 
 export default function App() {
-  const [token, setToken] = useState(() => demoToken(demoSelection) || sessionStorage.getItem(sessionKey) || '');
+  const [token, setToken] = useState(() => window.localStorage.getItem(sessionKey) || '');
   const [profile, setProfile] = useState(null);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [demoRoles, setDemoRoles] = useState([]);
   const [signingIn, setSigningIn] = useState(false);
   const [role, setRole] = useState(null);
   const [view, setView] = useState('review');
@@ -100,7 +105,7 @@ export default function App() {
   const [detailOpen, setDetailOpen] = useState(false);
   const queueRequest = useRef(0);
   const workspaceRef = useRef(null);
-  const [filter, setFilter] = useState('flagged');
+  const [filter, setFilter] = useState('all');
   const [selectedKey, setSelectedKey] = useState(null);
   const [detail, setDetail] = useState(null);
   const [pdfUrl, setPdfUrl] = useState(null);
@@ -114,28 +119,19 @@ export default function App() {
 
   function signOut() {
     queueRequest.current += 1;
-    sessionStorage.removeItem(sessionKey);
-    if (demoMode) window.history.replaceState(null, '', '?demo');
+    window.localStorage.removeItem(sessionKey);
+    setInvoiceLocation(null);
     setToken(''); setRole(null); setProfile(null); setQueue([]); setSelectedKey(null); setDetail(null);
     setPdfUrl(null); setPdfError(''); setNotice(''); setError(''); setView('review');
     setUsername(''); setPassword(''); setDetailOpen(false); setQueueStatus('loading');
   }
 
-  useEffect(() => {
-    if (token) return;
-    let active = true;
-    api('/api/demo-login')
-      .then(data => { if (active) setDemoRoles(data.roles); })
-      .catch(() => { if (active) setDemoRoles([]); });
-    return () => { active = false; };
-  }, [token]);
-
-  async function signIn(path, body) {
+  async function signIn(body) {
     setSigningIn(true);
     setError('');
     try {
-      const session = await api(path, { method: 'POST', body });
-      sessionStorage.setItem(sessionKey, session.token);
+      const session = await api('/api/login', { method: 'POST', body });
+      window.localStorage.setItem(sessionKey, session.token);
       setToken(session.token);
       setProfile(session);
       setRole(session.role);
@@ -193,7 +189,7 @@ export default function App() {
     setDetailLoading(true);
     setError('');
     try {
-      const data = await api(`/api/invoices/${key}`, { token });
+      const data = await api(`/api/invoices/${encodeURIComponent(key)}`, { token });
       setDetail(data);
       setSelectedKey(key);
       setForm(formFromInvoice(data.invoice));
@@ -206,6 +202,21 @@ export default function App() {
       setDetailLoading(false);
     }
   }, [token]);
+
+  useEffect(() => {
+    const key = new URLSearchParams(window.location.search).get(invoiceParam);
+    setInvoiceLocation(key);
+    if (!key || !role || role === 'uploader') return;
+    setSelectedKey(key);
+    setDetailOpen(true);
+    loadInvoice(key);
+  }, [role, loadInvoice]);
+
+  function showView(nextView) {
+    setInvoiceLocation(null);
+    setDetailOpen(false);
+    setView(nextView);
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -251,7 +262,7 @@ export default function App() {
       });
       await loadInvoice(selectedKey);
       const message = describeSettlement(data);
-      if (data.settlement?.outcome === 'blocked' || data.settlement?.http_status === 0) setError(message);
+      if (!data.settlement?.configured || data.settlement?.outcome === 'blocked' || data.settlement?.http_status === 0) setError(message);
       else setNotice(message);
       await loadQueue(filter);
     } catch (err) {
@@ -272,10 +283,10 @@ export default function App() {
             Sign in to upload invoices or review flagged payments for the n8n reconciliation pipeline.
           </p>
           {error && <div className="banner error">{error}</div>}
-          {!demoMode && <form className="login-form" onSubmit={event => {
+          <form className="login-form" onSubmit={event => {
             event.preventDefault();
             if (username.trim() && password) {
-              signIn('/api/login', { username: username.trim(), password });
+              signIn({ username: username.trim(), password });
             }
           }}>
             <input
@@ -293,32 +304,7 @@ export default function App() {
               autoComplete="current-password"
             />
             <button className="primary" type="submit" disabled={signingIn}>Sign in</button>
-          </form>}
-          {demoRoles.length > 0 && (
-            <div className="demo-users">
-              <strong>Demo sign-in</strong>
-              {demoRoles.map(demoRole => (
-                <button
-                  className="ghost"
-                  key={demoRole}
-                  type="button"
-                  disabled={signingIn}
-                  onClick={() => signIn('/api/demo-login', { role: demoRole })}
-                >
-                  Continue as {ROLE_LABEL[demoRole]}
-                </button>
-              ))}
-            </div>
-          )}
-          {!demoMode && demoRoles.length === 0 && (
-            <div className="demo-users">
-              <strong>Demo sign-in with sample data</strong>
-              {publicDemoRoles.map(role => (
-                <a className="ghost" key={role} href={`?demo=${role}`}>Continue as {ROLE_LABEL[role]}</a>
-              ))}
-            </div>
-          )}
-          {demoMode && <a href={window.location.pathname}>Return to hosted sign-in</a>}
+          </form>
         </div>
       </div>
     );
@@ -329,21 +315,21 @@ export default function App() {
       <header className="workspace-header">
         <div className="workspace-brand">
           <span className="workspace-mark" aria-hidden="true">IR</span>
-          <strong>{demoMode ? 'Invoice Operations Demo' : 'Invoice Operations'}</strong>
+          <strong>Invoice Operations</strong>
         </div>
         <nav className="workspace-nav" aria-label="Workspace">
           {role !== 'uploader' && (
-            <button aria-current={view === 'review' ? 'page' : undefined} onClick={() => { setView('review'); setDetailOpen(false); }}>
+            <button aria-current={view === 'review' ? 'page' : undefined} onClick={() => showView('review')}>
               Review queue
             </button>
           )}
           {role !== 'reviewer' && (
-            <button aria-current={view === 'upload' ? 'page' : undefined} onClick={() => setView('upload')}>
+            <button aria-current={view === 'upload' ? 'page' : undefined} onClick={() => showView('upload')}>
               Upload invoice
             </button>
           )}
           {role === 'admin' && (
-            <button aria-current={view === 'purchase-orders' ? 'page' : undefined} onClick={() => setView('purchase-orders')}>
+            <button aria-current={view === 'purchase-orders' ? 'page' : undefined} onClick={() => showView('purchase-orders')}>
               Purchase orders
             </button>
           )}
@@ -368,7 +354,7 @@ export default function App() {
                   <p>Inspect invoices, compare purchase orders, and resolve exceptions.</p>
                 </div>
                 {role === 'admin' && (
-                  <button className="primary" onClick={() => setView('upload')}>Upload invoice</button>
+                  <button className="primary" onClick={() => showView('upload')}>Upload invoice</button>
                 )}
               </div>
               <section className="review-queue" aria-label="Invoice queue">
@@ -413,6 +399,7 @@ export default function App() {
                           <tr key={item.idempotency_key}>
                             <th scope="row">
                               <button className="review-item" onClick={() => {
+                                setInvoiceLocation(item.idempotency_key);
                                 setDetail(null);
                                 setSelectedKey(item.idempotency_key);
                                 setNotice('');
@@ -442,7 +429,7 @@ export default function App() {
             </div>
           ) : (
             <section className="review-detail screen-frame" aria-label="Invoice details">
-              <button className="ghost queue-back" disabled={busy || detailLoading} onClick={() => setDetailOpen(false)}>← Back to queue</button>
+              <button className="ghost queue-back" disabled={busy || detailLoading} onClick={() => showView('review')}>← Back to queue</button>
               {error && <div className="banner error" role="alert">{error}</div>}
               {notice && <div className="banner notice" role="status">{notice}</div>}
               {detailLoading && !detail && <p className="review-state" role="status">Loading invoice…</p>}
@@ -533,7 +520,7 @@ function UploadInvoice({ token }) {
         <div className="review-heading">
           <div>
             <h1>Upload invoice</h1>
-            <p>{demoMode ? 'Try uploading a sample PDF. It stays in this browser tab.' : 'Send a PDF for reconciliation against its purchase order.'}</p>
+            <p>Send a PDF for reconciliation against its purchase order.</p>
           </div>
         </div>
         <section className="panel upload-panel">
@@ -647,8 +634,8 @@ function InvoiceDetail({ detail, pdfUrl, pdfError, form, setForm, reason, setRea
                 <input value={reviewer} onChange={(e) => setReviewer(e.target.value)} placeholder="Your name or Slack handle" />
               </label>
               <div className="form-actions">
-                <span className="hint">{demoMode ? 'Changes stay in this browser tab.' : 'tax_rate is a decimal (0.05 = 5%). Corrections trigger settlement through the gate.'}</span>
-                <button className="primary" type="submit" disabled={busy}>{busy ? 'Saving…' : demoMode ? 'Save demo correction' : 'Save correction & settle'}</button>
+                <span className="hint">Enter tax as a decimal (0.05 = 5%).</span>
+                <button className="primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save correction'}</button>
               </div>
             </form>
             )}
