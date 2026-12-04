@@ -29,8 +29,6 @@ services:
       DB_POSTGRESDB_SSL_ENABLED: "true"
       DB_POSTGRESDB_SSL_REJECT_UNAUTHORIZED: "true"
     depends_on: !override
-      redis:
-        condition: service_healthy
       ocr:
         condition: service_healthy
 

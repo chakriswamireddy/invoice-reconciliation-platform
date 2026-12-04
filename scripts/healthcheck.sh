@@ -27,8 +27,6 @@ check() {
 
 check "postgres finance_ops" "${COMPOSE[@]}" exec -T postgres \
   pg_isready -U "${POSTGRES_USER:?}" -d finance_ops
-check "redis" "${COMPOSE[@]}" exec -T redis \
-  redis-cli -a "${REDIS_PASSWORD:?}" --no-auth-warning ping
 check "ocr" curl -fsS http://127.0.0.1:8090/health
 check "n8n" curl -fsS http://127.0.0.1:5678/healthz
 check "console" curl -fsS "http://127.0.0.1:${CONSOLE_PORT:-3210}/api/health"

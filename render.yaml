@@ -109,13 +109,6 @@ services:
       - key: OCR_MAX_PAGES
         value: "5"
 
-  - type: keyvalue
-    name: invoice-reconciliation-cache
-    plan: 256mb
-    region: singapore
-    ipAllowList: []
-    maxmemoryPolicy: noeviction
-
 databases:
   - name: invoice-reconciliation-db
     databaseName: finance_ops

@@ -43,61 +43,6 @@
     },
     {
       "parameters": {
-        "operation": "incr",
-        "key": "=invoice:lock:{{ $json.idempotency_key }}",
-        "expire": true,
-        "ttl": 300
-      },
-      "id": "c3d4e5f6-0000-4000-8000-000000000303",
-      "name": "Acquire Cache Lock",
-      "type": "n8n-nodes-base.redis",
-      "typeVersion": 1,
-      "position": [
-        440,
-        400
-      ],
-      "credentials": {
-        "redis": {
-          "id": "recon-redis",
-          "name": "Recon Redis"
-        }
-      }
-    },
-    {
-      "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "strict",
-            "version": 2
-          },
-          "conditions": [
-            {
-              "id": "c3d4e5f6-0000-4000-8000-000000000304-c1",
-              "leftValue": "={{ Number(Object.values($json)[0]) }}",
-              "rightValue": 1,
-              "operator": {
-                "type": "number",
-                "operation": "equals"
-              }
-            }
-          ],
-          "combinator": "and"
-        },
-        "options": {}
-      },
-      "id": "c3d4e5f6-0000-4000-8000-000000000304",
-      "name": "IF Cache Lock Acquired?",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.2,
-      "position": [
-        660,
-        400
-      ]
-    },
-    {
-      "parameters": {
         "resource": "database",
         "operation": "executeQuery",
         "query": "WITH existing AS (\n  SELECT 1 FROM invoices\n  WHERE $2 <> 'PENDING_OCR' AND invoice_id = $2\n  LIMIT 1\n),\nins AS (\n  INSERT INTO invoices (idempotency_key, invoice_id, vendor_id, current_state, extracted_payload)\n  SELECT $1, $2, $3, 'received', '{}'::jsonb\n  WHERE NOT EXISTS (SELECT 1 FROM existing)\n  ON CONFLICT (idempotency_key) DO NOTHING\n  RETURNING idempotency_key\n)\nSELECT EXISTS (SELECT 1 FROM ins) AS claimed, $1::text AS idempotency_key;",
@@ -153,31 +98,6 @@
         1100,
         560
       ]
-    },
-    {
-      "parameters": {
-        "operation": "set",
-        "key": "=invoice:lock:{{ $('Claim Idempotency Key').first().json.idempotency_key }}",
-        "value": "1",
-        "keyType": "string",
-        "expire": true,
-        "ttl": 86400,
-        "options": {}
-      },
-      "id": "c3d4e5f6-0000-4000-8000-000000000307",
-      "name": "Cache Lock",
-      "type": "n8n-nodes-base.redis",
-      "typeVersion": 1,
-      "position": [
-        1320,
-        480
-      ],
-      "credentials": {
-        "redis": {
-          "id": "recon-redis",
-          "name": "Recon Redis"
-        }
-      }
     },
     {
       "parameters": {
@@ -1460,7 +1380,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const body = ($json.body && typeof $json.body === 'object') ? $json.body : ($json || {});\nconst headers = $json.headers || {};\nconst raw = JSON.stringify(body || {});\nconst ip = String(headers['cf-connecting-ip'] || headers['x-forwarded-for'] || headers['x-real-ip'] || 'unknown')\n  .split(',')[0].trim() || 'unknown';\nconst windowId = new Date(Math.floor(Date.now() / 60000) * 60000).toISOString();\n\nconst issues = [];\nif (raw.length > 1048576) issues.push('PAYLOAD_TOO_LARGE');\n\nconst vendor = String(body.vendor_id || '').trim();\nconst invoice = String(body.invoice_id || '').trim();\nconst hasSource = Boolean(String(body.raw_text || '').trim() || String(body.file_url || '').trim());\nif (!invoice) issues.push('MISSING_INVOICE_ID');\nif (!vendor) issues.push('MISSING_VENDOR_ID');\nif (!hasSource) issues.push('MISSING_SOURCE');\n\nreturn [{ json: {\n  valid: issues.length === 0,\n  issues,\n  status_code: issues.includes('PAYLOAD_TOO_LARGE') ? 413 : 400,\n  payload_bytes: raw.length,\n  rate_key: `ratelimit:ingest:${ip}:${windowId}`,\n  body,\n} }];",
+        "jsCode": "const body = ($json.body && typeof $json.body === 'object') ? $json.body : ($json || {});\nconst headers = $json.headers || {};\nconst raw = JSON.stringify(body || {});\nconst ip = String(headers['cf-connecting-ip'] || headers['x-forwarded-for'] || headers['x-real-ip'] || 'unknown')\n  .split(',')[0].trim() || 'unknown';\n\nconst issues = [];\nif (raw.length > 1048576) issues.push('PAYLOAD_TOO_LARGE');\n\nconst vendor = String(body.vendor_id || '').trim();\nconst invoice = String(body.invoice_id || '').trim();\nconst hasSource = Boolean(String(body.raw_text || '').trim() || String(body.file_url || '').trim());\nif (!invoice) issues.push('MISSING_INVOICE_ID');\nif (!vendor) issues.push('MISSING_VENDOR_ID');\nif (!hasSource) issues.push('MISSING_SOURCE');\n\nreturn [{ json: {\n  valid: issues.length === 0,\n  issues,\n  status_code: issues.includes('PAYLOAD_TOO_LARGE') ? 413 : 400,\n  payload_bytes: raw.length,\n  rate_ip: ip.slice(0, 128),\n  body,\n} }];",
         "mode": "runOnceForAllItems"
       },
       "id": "c3d4e5f6-0000-4000-8000-000000000601",
@@ -1508,41 +1428,27 @@
     },
     {
       "parameters": {
-        "operation": "incr",
-        "key": "={{ $json.rate_key }}",
-        "keyType": "string",
-        "expire": true,
-        "ttl": 120,
-        "options": {}
+        "resource": "database",
+        "operation": "executeQuery",
+        "query": "WITH expired AS (\n  DELETE FROM invoice_ingest_rate_limits\n  WHERE window_start < date_trunc('minute', statement_timestamp()) - interval '1 minute'\n)\nINSERT INTO invoice_ingest_rate_limits AS limits (window_start, source_ip, request_count)\nVALUES (date_trunc('minute', statement_timestamp()), $1, 1)\nON CONFLICT (window_start, source_ip)\nDO UPDATE SET request_count = LEAST(limits.request_count + 1, 61)\nRETURNING request_count AS rate_count;",
+        "options": {
+          "queryReplacement": "={{ [ $('Guard Ingest Payload').first().json.rate_ip ] }}"
+        }
       },
       "id": "c3d4e5f6-0000-4000-8000-000000000603",
       "name": "Rate Limit Counter",
-      "type": "n8n-nodes-base.redis",
-      "typeVersion": 1,
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
       "position": [
         660,
         120
       ],
       "credentials": {
-        "redis": {
-          "id": "recon-redis",
-          "name": "Recon Redis"
+        "postgres": {
+          "id": "finance-ops-db",
+          "name": "Finance Ops DB"
         }
       }
-    },
-    {
-      "parameters": {
-        "jsCode": "const values = Object.values($json || {});\nconst count = Number(values.find((v) => typeof v === 'number' || /^\\d+$/.test(String(v))) || 0);\nreturn [{ json: { rate_count: count, rate_key: $('Guard Ingest Payload').first().json.rate_key } }];",
-        "mode": "runOnceForAllItems"
-      },
-      "id": "c3d4e5f6-0000-4000-8000-000000000604",
-      "name": "Read Rate Limit",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        880,
-        120
-      ]
     },
     {
       "parameters": {
@@ -1757,28 +1663,6 @@
     },
     {
       "parameters": {
-        "operation": "delete",
-        "key": "=invoice:lock:{{ $('Compute Idempotency Key').first().json.idempotency_key }}",
-        "keyType": "string",
-        "options": {}
-      },
-      "id": "c3d4e5f6-0000-4000-8000-000000000614",
-      "name": "Release Lock On Failure",
-      "type": "n8n-nodes-base.redis",
-      "typeVersion": 1,
-      "position": [
-        4620,
-        900
-      ],
-      "credentials": {
-        "redis": {
-          "id": "recon-redis",
-          "name": "Recon Redis"
-        }
-      }
-    },
-    {
-      "parameters": {
         "source": "database",
         "workflowId": {
           "__rl": true,
@@ -1856,28 +1740,6 @@
         4180,
         460
       ]
-    },
-    {
-      "parameters": {
-        "operation": "delete",
-        "key": "=invoice:lock:{{ $('Compute Idempotency Key').first().json.idempotency_key }}",
-        "keyType": "string",
-        "options": {}
-      },
-      "id": "c3f2e59b-d350-490a-81b4-5b68cd101a65",
-      "name": "Release Duplicate Lock",
-      "type": "n8n-nodes-base.redis",
-      "typeVersion": 1,
-      "position": [
-        1320,
-        760
-      ],
-      "credentials": {
-        "redis": {
-          "id": "recon-redis",
-          "name": "Recon Redis"
-        }
-      }
     },
     {
       "parameters": {
@@ -1976,7 +1838,7 @@
       "main": [
         [
           {
-            "node": "Acquire Cache Lock",
+            "node": "Claim Idempotency Key",
             "type": "main",
             "index": 0
           }
@@ -1998,25 +1860,14 @@
       "main": [
         [
           {
-            "node": "Cache Lock",
+            "node": "Audit: RECEIVED",
             "type": "main",
             "index": 0
           }
         ],
         [
           {
-            "node": "Release Duplicate Lock",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Cache Lock": {
-      "main": [
-        [
-          {
-            "node": "Audit: RECEIVED",
+            "node": "Lookup Existing Invoice",
             "type": "main",
             "index": 0
           }
@@ -2455,17 +2306,6 @@
       "main": [
         [
           {
-            "node": "Read Rate Limit",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Read Rate Limit": {
-      "main": [
-        [
-          {
             "node": "IF Rate Allowed?",
             "type": "main",
             "index": 0
@@ -2561,101 +2401,6 @@
         [
           {
             "node": "Audit: PAYOUT FAILED",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Audit: REJECTED": {
-      "main": [
-        [
-          {
-            "node": "Release Lock On Failure",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Audit: HITL FAILED": {
-      "main": [
-        [
-          {
-            "node": "Release Lock On Failure",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Audit: PAYOUT BLOCKED": {
-      "main": [
-        [
-          {
-            "node": "Release Lock On Failure",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Audit: PAYOUT FAILED": {
-      "main": [
-        [
-          {
-            "node": "Release Lock On Failure",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Acquire Cache Lock": {
-      "main": [
-        [
-          {
-            "node": "IF Cache Lock Acquired?",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "IF Cache Lock Acquired?": {
-      "main": [
-        [
-          {
-            "node": "Claim Idempotency Key",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Lookup Existing Invoice",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Release Duplicate Lock": {
-      "main": [
-        [
-          {
-            "node": "Lookup Existing Invoice",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Audit: SNAPSHOT FAILED": {
-      "main": [
-        [
-          {
-            "node": "Release Lock On Failure",
             "type": "main",
             "index": 0
           }

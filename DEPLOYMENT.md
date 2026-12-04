@@ -34,7 +34,7 @@ Use this path when you have an always-on Docker host and want to avoid paid
 Render resources. Vercel serves the UI, a single Render Free web service
 proxies API requests, and Docker Compose on your host runs the API, n8n and OCR.
 Neon stores the finance records and n8n execution state. A Docker volume on the
-host stores uploaded PDFs. The workflow's existing cache runs inside Compose.
+host stores uploaded PDFs. PostgreSQL handles upload rate limiting and duplicate claims.
 Render Free can take about a minute to wake after idle time.
 
 1. Run `bash scripts/setup_neon.sh <direct-neon-hostname> <owner-role>`.
@@ -69,8 +69,7 @@ Render Free can take about a minute to wake after idle time.
 
    Follow [the n8n wiring steps below](#wire-n8n) using the direct Neon
    finance DB hostname with TLS and `FINANCE_DB_PASSWORD` from `.env.neon`.
-   Use `redis:6379` as the internal cache endpoint and the Redis password
-   from `.env`. Use the same `INGEST_WEBHOOK_SECRET` for the n8n header credential.
+   Use the same `INGEST_WEBHOOK_SECRET` for the n8n header credential.
 5. In Render, manually create **one Free Web Service** from this repository
    with the Docker runtime and **Dockerfile Path** `./render-relay.Dockerfile`.
    Set `API_UPSTREAM` to the Docker host's public API HTTPS origin
@@ -88,7 +87,7 @@ database's existing workflows intact.
 
 The React console is a static Vite build on Vercel. The browser calls the
 Express API on Render directly, including PDF uploads. Render also hosts n8n,
-private OCR, PostgreSQL, and a private Redis-compatible Key Value instance.
+private OCR and PostgreSQL.
 The mock gateway records simulated settlements.
 
 ### Create the services
@@ -133,7 +132,7 @@ export CONSOLE_DB_USER=console_api FINANCE_DB_USER=n8n_finance_worker
 
 (
   set -e
-  for migration in db/0[1-7]_*.sql; do
+  for migration in db/0[1-9]_*.sql db/10_*.sql; do
     psql "$RENDER_DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
   done
 )
@@ -145,6 +144,20 @@ database health check may fail until the console role has been created. If
 Render reports a failed initial deploy, redeploy the API after the migrations
 succeed.
 
+## Upgrade existing n8n deployments
+
+Apply the additive migration as the finance database owner before publishing
+the updated Main Reconciliation workflow:
+
+```bash
+FINANCE_DB_USER=n8n_finance_worker psql -X -v ON_ERROR_STOP=1 \
+  -d finance_ops -f db/10_ingest_rate_limits.sql
+```
+
+Import and publish Main Reconciliation using its existing workflow ID. The
+same Finance Ops DB credential now handles the per-minute rate limit and
+duplicate claim. Remove any dedicated cache service after verifying uploads.
+
 ## Wire n8n
 
 1. Create the n8n owner account. Import **Audit Logger**, **Mock Gateway**,
@@ -152,9 +165,7 @@ succeed.
    and **Stale HITL Sweeper** from `workflows/`.
 2. Reselect the **Finance Ops DB** credential with the Render internal
    PostgreSQL host, database `finance_ops`, and the
-   `n8n_finance_worker` role from the migration step. Use the Render Key Value
-   **internal URL** to configure the Redis credential's host, port and password
-   (leave the password blank if internal authentication is disabled).
+   `n8n_finance_worker` role from the migration step.
 3. Create the **Ingest Webhook Secret** header-auth credential using header
    `X-Webhook-Secret` and the API service's generated
    `INGEST_WEBHOOK_SECRET`. Assign it to ingest and correction webhook nodes,
