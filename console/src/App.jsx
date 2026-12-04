@@ -95,6 +95,7 @@ export default function App() {
   const [profile, setProfile] = useState(null);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const passwordInput = useRef(null);
   const [signingIn, setSigningIn] = useState(false);
   const [role, setRole] = useState(null);
   const [view, setView] = useState('review');
@@ -289,7 +290,29 @@ export default function App() {
               signIn({ username: username.trim(), password });
             }
           }}>
+            <div className="form-actions" role="group" aria-label="Sign-in account">
+              {Object.entries({ admin: 'Administrator', reviewer: 'Reviewer', uploader: 'Uploader' }).map(([account, label]) => (
+                <button
+                  key={account}
+                  type="button"
+                  className="ghost"
+                  aria-pressed={username.trim().toLowerCase() === account}
+                  disabled={signingIn}
+                  onClick={() => {
+                    if (username !== account) setPassword('');
+                    setUsername(account);
+                    setError('');
+                    passwordInput.current?.focus();
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
             <input
+              name="username"
+              aria-label="Username"
+              required
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               placeholder="Username"
@@ -297,6 +320,10 @@ export default function App() {
               autoFocus
             />
             <input
+              ref={passwordInput}
+              name="password"
+              aria-label="Password"
+              required
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
